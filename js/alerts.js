@@ -2,25 +2,108 @@
   "use strict";
 
   const alertsLog = [];
+  const acknowledgedKeys = {};
 
   function formatUtcTime(date) {
     const d = date || new Date();
     return d.toISOString().slice(11, 19) + " UTC";
   }
 
+  function alertKey(severity, flightId) {
+    return (severity || "info") + "::" + (flightId || "SYSTEM");
+  }
+
   const AlertsModule = {
-    addAlert: function (severity, title, message) {
+    resetAll: function () {
+      alertsLog.length = 0;
+      Object.keys(acknowledgedKeys).forEach(function (k) {
+        delete acknowledgedKeys[k];
+      });
+    },
+
+    addAlert: function (entry) {
+      const severity = entry.severity || "info";
+      const flightId = entry.flightId || "SYSTEM";
+      const key = alertKey(severity, flightId);
+
       alertsLog.unshift({
-        id: "alt-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
-        severity: severity || "info",
-        title: title,
-        message: message,
-        timestamp: formatUtcTime()
+        id: "alt-" + Date.now() + "-" + Math.floor(Math.random() * 10000),
+        key: key,
+        severity: severity,
+        flightId: flightId,
+        title: entry.title,
+        reason: entry.reason || entry.message || "",
+        remainingEnduranceMinutes: typeof entry.remainingEnduranceMinutes === "number"
+          ? entry.remainingEnduranceMinutes
+          : null,
+        estimatedAdditionalWaitMinutes: typeof entry.estimatedAdditionalWaitMinutes === "number"
+          ? entry.estimatedAdditionalWaitMinutes
+          : null,
+        enduranceMarginMinutes: typeof entry.enduranceMarginMinutes === "number"
+          ? entry.enduranceMarginMinutes
+          : null,
+        timestamp: formatUtcTime(),
+        acknowledged: Boolean(acknowledgedKeys[key])
       });
 
-      if (alertsLog.length > 30) {
+      if (alertsLog.length > 40) {
         alertsLog.pop();
       }
+    },
+
+    /**
+     * Seeds baseline alerts from initial scheduled queue output.
+     */
+    seedFromSchedule: function (generatedAlerts) {
+      alertsLog.length = 0;
+      (generatedAlerts || []).forEach(function (item) {
+        AlertsModule.addAlert(item);
+      });
+
+      AlertsModule.addAlert({
+        severity: "info",
+        flightId: "RWY-27L",
+        title: "Simulation Baseline Active",
+        reason: "Monitoring configured airborne reserve and separation constraints."
+      });
+    },
+
+    /**
+     * Updates alert log during simulation ticks, adding newly crossed threshold alerts.
+     */
+    syncFromTick: function (generatedAlerts, elapsedMinutes) {
+      const newlyTriggered = [];
+      const existingActiveKeys = {};
+
+      alertsLog.forEach(function (a) {
+        existingActiveKeys[a.key] = true;
+      });
+
+      (generatedAlerts || []).forEach(function (item) {
+        const key = alertKey(item.severity, item.flightId);
+        if (!existingActiveKeys[key]) {
+          AlertsModule.addAlert({
+            severity: item.severity,
+            flightId: item.flightId,
+            title: item.title + " (Sim +" + elapsedMinutes + "m)",
+            reason: item.reason,
+            remainingEnduranceMinutes: item.remainingEnduranceMinutes,
+            estimatedAdditionalWaitMinutes: item.estimatedAdditionalWaitMinutes,
+            enduranceMarginMinutes: item.enduranceMarginMinutes
+          });
+          newlyTriggered.push(alertsLog[0]);
+        }
+      });
+
+      return newlyTriggered;
+    },
+
+    toggleAcknowledge: function (alertId) {
+      const match = alertsLog.find(function (a) { return a.id === alertId; });
+      if (!match) return null;
+      match.acknowledged = !match.acknowledged;
+      acknowledgedKeys[match.key] = match.acknowledged;
+      return match.acknowledged;
     },
 
     getAlerts: function (severityFilter) {
@@ -30,34 +113,6 @@
       return alertsLog.filter(function (item) {
         return item.severity === severityFilter;
       });
-    },
-
-    seedFromAircraft: function (aircraftList) {
-      alertsLog.length = 0;
-
-      aircraftList.forEach(function (ac) {
-        if (ac.operation === "Landing" && typeof ac.fuelMinutes === "number") {
-          if (ac.fuelMinutes <= 20) {
-            AlertsModule.addAlert(
-              "critical",
-              "Critical Fuel Endurance: " + ac.id,
-              ac.airline + " " + ac.model + " airborne with " + ac.fuelMinutes + " min remaining."
-            );
-          } else if (ac.fuelMinutes <= 40) {
-            AlertsModule.addAlert(
-              "warning",
-              "Elevated Fuel Watch: " + ac.id,
-              ac.airline + " " + ac.model + " inbound with " + ac.fuelMinutes + " min remaining."
-            );
-          }
-        }
-      });
-
-      AlertsModule.addAlert(
-        "info",
-        "Runway Console Initialized",
-        "RWY 27L baseline monitoring active across all authority roles."
-      );
     },
 
     showToast: function (title, message, tone) {

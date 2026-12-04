@@ -31,9 +31,10 @@ All three roles share the same underlying aircraft and runway state in `localSto
 ## Key Features
 
 - **Role-Based Operations Console**:
-  - **Air Traffic Controller**: Total waiting, landing/takeoff/critical counts, runway status, intelligent priority queue, recommended next operation, waiting-time table, active alerts, and recent activity timeline.
-  - **Airport Operations Manager**: Overall runway performance, average and maximum estimated waiting times, landing/takeoff distribution, aircraft size mix, and simulation performance charts.
-  - **Emergency Operations Officer**: Critical and warning aircraft tables, airborne fuel endurance monitoring, urgency trend chart, and active alert history.
+  - **Air Traffic Controller**: Total, landing, takeoff, and critical counts, runway availability, recommended next operation, complete priority queue with current/estimated/projected total waiting times, compact active alerts, and recent activity.
+  - **Airport Operations Manager**: Aggregate waiting-time metrics, simulated runway utilization, aircraft size occupancy mix, projected sequence wait chart across all slots, and FCFS vs. SmartRunway comparison.
+  - **Emergency Operations Officer**: Critical and warning aircraft tables, endurance margin monitoring (`Remaining Endurance - Estimated Additional Wait - Configured Reserve`), endurance vs. wait visualization, and alert history.
+- **Runway Queue & Alerts Management**: Search, filter, and sort the complete aircraft queue; filter and acknowledge alerts in the Alerts & Advisories console.
 - **Predefined Demo Scenarios**: Switch between *Standard Traffic* (12 flights), *Peak Arrival Bank* (11 flights), and *Low-Fuel Priority Watch* (10 flights) with no manual add/delete aircraft forms.
 - **Rule-Based Scheduling Engine**: Prioritizes airborne landing fuel endurance, applies deterministic tie-breaking and wait-time fairness, and enforces configurable runway occupancy and separation buffers.
 - **What-If Simulator & Comparison**: Interactive simulated clock with Start, Pause, Resume, Reset, Speed (`1x`, `2x`, `5x`), Runway Occupied/Available toggle, threshold-crossing alerts, and live FCFS vs. SmartRunway comparison.

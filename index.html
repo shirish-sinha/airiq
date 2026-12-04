@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SmartRunway — Intelligent Runway Scheduling &amp; Urgency Monitoring</title>
-  <meta name="description" content="SmartRunway intelligent airport runway scheduling and aircraft urgency monitoring simulation system.">
+  <title>SmartRunway — Runway Scheduling &amp; Urgency Simulation</title>
+  <meta name="description" content="SmartRunway airport single-runway scheduling and aircraft urgency monitoring simulation.">
   <link rel="icon" type="image/svg+xml" href="assets/icons/radar.svg">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/animations.css">
@@ -13,7 +13,7 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- ==================== LOGIN VIEW ==================== -->
+  <!-- ==================== PAGE 1: LOGIN ==================== -->
   <main id="login-view" class="login-view" aria-label="Authority Sign In">
     <div class="login-shell">
       <section class="login-brand-panel" aria-labelledby="brand-heading">
@@ -25,56 +25,39 @@
             <span class="radar-dot"></span>
           </div>
           <div>
-            <p class="brand-eyebrow">AIRPORT OPERATIONS CONTROL</p>
+            <p class="brand-eyebrow">AIRPORT RUNWAY SIMULATION</p>
             <h1 id="brand-heading" class="brand-title">SmartRunway</h1>
           </div>
         </div>
 
-        <div class="brand-welcome">
-          <p class="welcome-kicker">Welcome to RWY 27L Operations</p>
-          <p class="brand-summary">
-            Single-runway sequencing, airborne fuel-endurance monitoring, and urgency-ranked traffic advisory simulation.
-          </p>
-        </div>
+        <p class="brand-summary">
+          Decision-support simulation for single-runway sequencing, aircraft waiting-time estimation, and airborne fuel-endurance margin monitoring.
+        </p>
 
-        <div class="demo-accounts-box" aria-label="Demo Account Credentials">
-          <p class="demo-accounts-title">DEMO AUTHORITY ACCOUNTS</p>
-          <ul class="demo-accounts-list">
-            <li class="demo-account-item">
-              <div>
-                <span class="demo-role-name">Air Traffic Controller</span>
-                <span class="demo-creds"><code>atc</code> / <code>atc123</code></span>
-              </div>
-              <button type="button" class="btn btn-ghost btn-xs demo-fill-btn" data-fill-user="atc" data-fill-pass="atc123">
-                Use
-              </button>
-            </li>
-            <li class="demo-account-item">
-              <div>
-                <span class="demo-role-name">Airport Operations Manager</span>
-                <span class="demo-creds"><code>manager</code> / <code>manager123</code></span>
-              </div>
-              <button type="button" class="btn btn-ghost btn-xs demo-fill-btn" data-fill-user="manager" data-fill-pass="manager123">
-                Use
-              </button>
-            </li>
-            <li class="demo-account-item">
-              <div>
-                <span class="demo-role-name">Emergency Operations Officer</span>
-                <span class="demo-creds"><code>emergency</code> / <code>emergency123</code></span>
-              </div>
-              <button type="button" class="btn btn-ghost btn-xs demo-fill-btn" data-fill-user="emergency" data-fill-pass="emergency123">
-                Use
-              </button>
-            </li>
-          </ul>
+        <div class="demo-accounts-box" aria-label="Demo Role Selection">
+          <p class="demo-accounts-title">DEMO AUTHORITY ROLES</p>
+          <p class="demo-accounts-hint">Select a role below to autofill demo sign-in credentials.</p>
+          <div class="demo-role-buttons">
+            <button type="button" class="demo-role-btn" data-demo-role="atc">
+              <span class="demo-role-name">Air Traffic Controller</span>
+              <span class="role-badge badge-sky">ATC</span>
+            </button>
+            <button type="button" class="demo-role-btn" data-demo-role="manager">
+              <span class="demo-role-name">Airport Operations Manager</span>
+              <span class="role-badge badge-green">OPS</span>
+            </button>
+            <button type="button" class="demo-role-btn" data-demo-role="emergency">
+              <span class="demo-role-name">Emergency Operations Officer</span>
+              <span class="role-badge badge-amber">EMO</span>
+            </button>
+          </div>
         </div>
       </section>
 
       <section class="login-form-panel" aria-labelledby="login-heading">
         <header class="login-panel-header">
-          <h2 id="login-heading">Operator Sign In</h2>
-          <p>Enter your authority credentials to access your designated operations console.</p>
+          <h2 id="login-heading">Authority Sign In</h2>
+          <p>Sign in with a demo role to open the shared runway simulation console.</p>
         </header>
 
         <form id="login-form" class="login-form" novalidate>
@@ -87,7 +70,7 @@
               id="login-username"
               name="username"
               class="form-input"
-              placeholder="Enter username (e.g. atc)"
+              placeholder="Enter username or select a demo role"
               autocomplete="username"
               required
             >
@@ -122,19 +105,8 @@
           </button>
         </form>
 
-        <dl class="system-readout" aria-label="System Baseline">
-          <div class="readout-item">
-            <dt>Active Runway</dt>
-            <dd>RWY 27L · CAT III</dd>
-          </div>
-          <div class="readout-item">
-            <dt>Session Mode</dt>
-            <dd>Frontend Demo (localStorage)</dd>
-          </div>
-        </dl>
-
         <footer class="login-footer">
-          <p>All authorized roles share consistent underlying aircraft and runway state.</p>
+          <p>Educational hackathon simulation only — not for real-world air traffic control.</p>
         </footer>
       </section>
     </div>
@@ -142,7 +114,6 @@
 
   <!-- ==================== MAIN APPLICATION SHELL ==================== -->
   <div id="app-shell" class="app-shell hidden" aria-hidden="true">
-    <!-- Top Operations Bar -->
     <header class="topbar">
       <div class="topbar-left">
         <button
@@ -164,7 +135,7 @@
           </div>
           <div>
             <span class="topbar-title">SmartRunway</span>
-            <span class="topbar-subtitle">RWY 27L · SINGLE RUNWAY OPS</span>
+            <span class="topbar-subtitle">RWY 27L · SIMULATION ADVISORY</span>
           </div>
         </div>
       </div>
@@ -172,12 +143,12 @@
       <div class="topbar-center">
         <div class="runway-pill" role="status" aria-live="polite">
           <span id="topbar-runway-dot" class="status-dot status-dot-green" aria-hidden="true"></span>
-          <span class="runway-pill-label">RUNWAY STATUS:</span>
+          <span class="runway-pill-label">RUNWAY AVAILABILITY:</span>
           <strong id="topbar-runway-status">AVAILABLE</strong>
         </div>
-        <div class="utc-clock" aria-label="Operations UTC Clock">
-          <span class="clock-label">UTC</span>
-          <time id="utc-clock-time">--:--:--</time>
+        <div class="utc-clock" aria-label="Simulation Clock">
+          <span class="clock-label">SIM</span>
+          <time id="topbar-sim-clock">+00:00</time>
         </div>
       </div>
 
@@ -199,7 +170,7 @@
       <!-- Navigation Sidebar -->
       <aside id="sidebar-nav" class="sidebar" aria-label="Primary Navigation">
         <nav class="nav-menu">
-          <p class="nav-section-label">ROLE CONSOLE</p>
+          <p class="nav-section-label">CONSOLE VIEWS</p>
 
           <button type="button" class="nav-item" data-view="atc-dashboard">
             <span class="nav-indicator" aria-hidden="true"></span>
@@ -230,66 +201,64 @@
 
           <button type="button" class="nav-item" data-view="simulator">
             <span class="nav-indicator" aria-hidden="true"></span>
-            <span class="nav-text">Simulation Controls</span>
+            <span class="nav-text">What-If Simulator</span>
           </button>
         </nav>
 
         <div class="sidebar-footer">
           <div class="dataset-summary-card">
-            <p class="dataset-card-label">ACTIVE DATASET</p>
+            <p class="dataset-card-label">ACTIVE SCENARIO</p>
             <p id="sidebar-dataset-name" class="dataset-card-value">Standard Traffic</p>
-            <p class="dataset-card-hint">Shared across all authority roles</p>
+            <p id="sidebar-sim-state" class="dataset-card-hint">Simulator: Standby</p>
           </div>
         </div>
       </aside>
 
       <!-- Main Content Area -->
       <main id="main-content" class="main-content" tabindex="-1">
-        <!-- ========== VIEW: AIR TRAFFIC CONTROLLER DASHBOARD ========== -->
+        <!-- ========== PAGE 2: ATC OPERATIONS DASHBOARD ========== -->
         <section id="view-atc-dashboard" class="view-section" aria-labelledby="atc-heading" hidden>
           <header class="view-header">
             <div>
-              <h1 id="atc-heading" class="view-title">ATC Runway Operations</h1>
+              <h1 id="atc-heading" class="view-title">ATC Operations Dashboard</h1>
               <p class="view-subtitle">
-                Aircraft priority queue, recommended runway sequence, waiting-time monitoring, and runway status.
+                Simulated priority sequence, waiting-time projections, and runway availability for RWY 27L.
               </p>
             </div>
             <div class="view-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">
-                Full Queue Table
-              </button>
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">
-                Dataset Controls
-              </button>
+              <span id="atc-runway-pill" class="status-pill status-pill-green">RUNWAY: AVAILABLE</span>
+              <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">Filter &amp; Sort Queue</button>
+              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">What-If Simulator</button>
             </div>
           </header>
 
-          <div class="kpi-grid-5">
+          <!-- ATC KPIs: Total, Landing, Takeoff, Critical -->
+          <div class="kpi-grid">
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Total Waiting</span>
+                <span class="kpi-label">Total Aircraft</span>
                 <span class="kpi-tag tag-sky">QUEUE</span>
               </div>
               <p id="atc-kpi-total" class="kpi-value">0</p>
-              <p class="kpi-subtext">Active requests</p>
+              <p class="kpi-subtext">Active runway requests</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
                 <span class="kpi-label">Landing Count</span>
-                <span class="kpi-tag tag-green">ARRIVAL</span>
+                <span class="kpi-tag tag-green">AIRBORNE</span>
               </div>
               <p id="atc-kpi-landing" class="kpi-value">0</p>
-              <p class="kpi-subtext">Airborne approaches</p>
+              <p class="kpi-subtext">Endurance monitored</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
                 <span class="kpi-label">Takeoff Count</span>
-                <span class="kpi-tag tag-sky">DEPARTURE</span>
+                <span class="kpi-tag tag-sky">GROUND</span>
               </div>
               <p id="atc-kpi-takeoff" class="kpi-value">0</p>
-              <p class="kpi-subtext">Ground departures</p>
+              <p class="kpi-subtext">Endurance N/A (Ground)</p>
             </article>
 
             <article class="kpi-card">
@@ -298,95 +267,71 @@
                 <span class="kpi-tag tag-red">URGENT</span>
               </div>
               <p id="atc-kpi-critical" class="kpi-value kpi-value-red">0</p>
-              <p id="atc-kpi-fuel-id" class="kpi-subtext">No critical flights</p>
-            </article>
-
-            <article class="kpi-card">
-              <div class="kpi-header">
-                <span class="kpi-label">Runway Status</span>
-                <span class="kpi-tag tag-green">RWY 27L</span>
-              </div>
-              <p id="atc-kpi-runway" class="kpi-value">AVAILABLE</p>
-              <p id="atc-kpi-wait" class="kpi-subtext">Avg est. wait: -- min</p>
+              <p id="atc-kpi-fuel-id" class="kpi-subtext">Reserve margin &le; 0 min</p>
             </article>
           </div>
 
-          <div class="overview-grid">
-            <section class="panel" aria-labelledby="atc-seq-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="atc-seq-heading" class="panel-title">Intelligent Priority Queue</h2>
-                  <p id="atc-seq-disclaimer" class="panel-subtitle">Simulated Recommendation Only — Illustrative advisory, not a real-world clearance</p>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-navigate="queue">Open Full Queue</button>
-              </header>
-              <div class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Rank</th>
-                      <th scope="col">Flight</th>
-                      <th scope="col">Operation</th>
-                      <th scope="col">Fuel</th>
-                      <th scope="col">Est. Wait</th>
-                      <th scope="col">Urgency</th>
-                      <th scope="col">Advisory Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody id="atc-sequence-body"></tbody>
-                </table>
+          <!-- Recommended Next Operation -->
+          <section class="panel panel-spaced" aria-labelledby="atc-next-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="atc-next-heading" class="panel-title">Recommended Next Operation</h2>
+                <p class="panel-subtitle">Simulated advisory only — not a real-world ATC clearance</p>
               </div>
-            </section>
+              <span class="status-pill status-pill-sky">SLOT #1 ADVISORY</span>
+            </header>
+            <div id="atc-next-op-card" class="next-op-card"></div>
+          </section>
 
-            <section class="panel" aria-labelledby="atc-next-heading">
+          <!-- Complete Priority Queue (Main Focus, merged waiting-time columns) -->
+          <section class="panel panel-spaced" aria-labelledby="atc-seq-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="atc-seq-heading" class="panel-title">Complete Runway Priority Queue</h2>
+                <p class="panel-subtitle">All aircraft in active scenario · Size determines occupancy (Small 2m · Medium 3m · Large 4m)</p>
+              </div>
+              <span id="atc-separation-note" class="status-pill status-pill-sky">SEP: 2 MIN</span>
+            </header>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Rank</th>
+                    <th scope="col">Flight ID</th>
+                    <th scope="col">Airline</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Operation</th>
+                    <th scope="col">Remaining Endurance</th>
+                    <th scope="col">Current Wait</th>
+                    <th scope="col">Est. Add. Wait</th>
+                    <th scope="col">Projected Total Wait</th>
+                    <th scope="col">Urgency</th>
+                    <th scope="col">Recommendation Explanation</th>
+                  </tr>
+                </thead>
+                <tbody id="atc-sequence-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Compact Active Alerts & Recent Activity -->
+          <div class="dashboard-row-2">
+            <section class="panel" aria-labelledby="atc-alerts-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="atc-next-heading" class="panel-title">Recommended Next Operation</h2>
-                  <p class="panel-subtitle">Top-ranked simulated slot for RWY 27L</p>
+                  <h2 id="atc-alerts-heading" class="panel-title">Compact Active Alerts</h2>
+                  <p class="panel-subtitle">Priority threshold warnings</p>
                 </div>
-                <span class="status-pill status-pill-sky">ADVISORY</span>
-              </header>
-              <div id="atc-next-op-card" class="next-op-card"></div>
-
-              <header class="panel-header" style="border-top: 1px solid var(--border-subtle);">
-                <div>
-                  <h3 class="panel-title">Active Alerts</h3>
-                  <p class="panel-subtitle">Current threshold advisories</p>
-                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">Full Alert Log</button>
               </header>
               <ul id="atc-active-alerts" class="alerts-list"></ul>
-            </section>
-          </div>
-
-          <div class="dashboard-row-2">
-            <section class="panel" aria-labelledby="atc-wait-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="atc-wait-heading" class="panel-title">Aircraft Waiting-Time Table</h2>
-                  <p class="panel-subtitle">Current wait vs. estimated additional sequence wait</p>
-                </div>
-              </header>
-              <div class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Flight</th>
-                      <th scope="col">Operation</th>
-                      <th scope="col">Current Wait</th>
-                      <th scope="col">Est. Add. Wait</th>
-                      <th scope="col">Projected Total</th>
-                    </tr>
-                  </thead>
-                  <tbody id="atc-wait-table-body"></tbody>
-                </table>
-              </div>
             </section>
 
             <section class="panel" aria-labelledby="atc-timeline-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="atc-timeline-heading" class="panel-title">Recent Activity Timeline</h2>
-                  <p class="panel-subtitle">Live operational &amp; simulation events</p>
+                  <h2 id="atc-timeline-heading" class="panel-title">Recent Activity</h2>
+                  <p class="panel-subtitle">Console and simulation state changes</p>
                 </div>
               </header>
               <ul id="atc-activity-timeline" class="timeline-list"></ul>
@@ -394,22 +339,17 @@
           </div>
         </section>
 
-        <!-- ========== VIEW: AIRPORT OPERATIONS MANAGER DASHBOARD ========== -->
+        <!-- ========== PAGE 3: OPERATIONS ANALYTICS (MANAGER) ========== -->
         <section id="view-manager-dashboard" class="view-section" aria-labelledby="manager-heading" hidden>
           <header class="view-header">
             <div>
-              <h1 id="manager-heading" class="view-title">Airport Operations Analytics</h1>
+              <h1 id="manager-heading" class="view-title">Operations Analytics</h1>
               <p class="view-subtitle">
-                Overall aircraft statistics, average waiting times, runway utilization simulation, and performance metrics.
+                Aggregate queue metrics, aircraft size occupancy impact, and FCFS vs. SmartRunway performance comparison.
               </p>
             </div>
             <div class="view-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">
-                Inspect Queue
-              </button>
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">
-                Switch Scenario
-              </button>
+              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">Open What-If Simulator</button>
             </div>
           </header>
 
@@ -420,60 +360,50 @@
                 <span class="kpi-tag tag-sky">TRAFFIC</span>
               </div>
               <p id="mgr-kpi-total" class="kpi-value">0</p>
-              <p id="mgr-kpi-split" class="kpi-subtext">0 Airborne · 0 Ground</p>
+              <p id="mgr-kpi-split" class="kpi-subtext">0 Landing · 0 Takeoff</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Avg. Waiting Time</span>
-                <span class="kpi-tag tag-amber">DELAY</span>
+                <span class="kpi-label">Avg. Current Wait</span>
+                <span class="kpi-tag tag-sky">ELAPSED</span>
               </div>
-              <p id="mgr-kpi-avg-wait" class="kpi-value">-- min</p>
-              <p id="mgr-kpi-max-wait" class="kpi-subtext">Max wait: -- min</p>
+              <p id="mgr-kpi-avg-current" class="kpi-value">-- min</p>
+              <p id="mgr-kpi-avg-add" class="kpi-subtext">Avg. est. additional: -- min</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Runway Utilization</span>
-                <span class="kpi-tag tag-green">SIMULATED</span>
+                <span class="kpi-label">Max Projected Total Wait</span>
+                <span class="kpi-tag tag-amber">PEAK WAIT</span>
+              </div>
+              <p id="mgr-kpi-max-total" class="kpi-value">-- min</p>
+              <p id="mgr-kpi-avg-total" class="kpi-subtext">Avg. projected total: -- min</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Sim. Runway Utilization</span>
+                <span class="kpi-tag tag-green">HORIZON</span>
               </div>
               <p id="mgr-kpi-utilization" class="kpi-value">0%</p>
-              <p class="kpi-subtext">Single-runway slot load</p>
-            </article>
-
-            <article class="kpi-card">
-              <div class="kpi-header">
-                <span class="kpi-label">Urgency Load</span>
-                <span class="kpi-tag tag-red">RISK</span>
-              </div>
-              <p id="mgr-kpi-urgent" class="kpi-value">0</p>
-              <p class="kpi-subtext">Critical &amp; warning flights</p>
+              <p id="mgr-kpi-availability" class="kpi-subtext">Runway Availability: AVAILABLE</p>
             </article>
           </div>
 
           <div class="overview-grid">
-            <section class="panel" aria-labelledby="mgr-util-heading">
+            <section class="panel" aria-labelledby="mgr-dist-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="mgr-util-heading" class="panel-title">Runway Utilization Simulation</h2>
-                  <p class="panel-subtitle">Traffic mix &amp; slot demand across RWY 27L</p>
+                  <h2 id="mgr-dist-heading" class="panel-title">Traffic &amp; Aircraft Size Distribution</h2>
+                  <p class="panel-subtitle">Size directly governs runway occupancy duration</p>
                 </div>
                 <span id="mgr-dataset-pill" class="status-pill status-pill-sky">STANDARD</span>
               </header>
               <div class="analytics-body">
                 <div class="metric-bar-group">
                   <div class="metric-bar-label">
-                    <span>Simulated Runway Occupancy</span>
-                    <strong id="mgr-bar-util-val">0%</strong>
-                  </div>
-                  <div class="metric-bar-track">
-                    <div id="mgr-bar-util-fill" class="metric-bar-fill fill-sky" style="width: 0%;"></div>
-                  </div>
-                </div>
-
-                <div class="metric-bar-group">
-                  <div class="metric-bar-label">
-                    <span>Arrivals Share (Landing)</span>
+                    <span>Landing Share</span>
                     <strong id="mgr-bar-land-val">0%</strong>
                   </div>
                   <div class="metric-bar-track">
@@ -483,66 +413,65 @@
 
                 <div class="metric-bar-group">
                   <div class="metric-bar-label">
-                    <span>Departures Share (Takeoff)</span>
+                    <span>Takeoff Share</span>
                     <strong id="mgr-bar-takeoff-val">0%</strong>
                   </div>
                   <div class="metric-bar-track">
-                    <div id="mgr-bar-takeoff-fill" class="metric-bar-fill fill-amber" style="width: 0%;"></div>
+                    <div id="mgr-bar-takeoff-fill" class="metric-bar-fill fill-sky" style="width: 0%;"></div>
                   </div>
                 </div>
+
+                <div id="mgr-size-chart" class="size-bars-stack"></div>
               </div>
             </section>
 
-            <section class="panel" aria-labelledby="mgr-perf-heading">
+            <section class="panel" aria-labelledby="mgr-comp-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="mgr-perf-heading" class="panel-title">Aircraft Queue Statistics</h2>
-                  <p class="panel-subtitle">Waiting-time, size mix &amp; urgency breakdown</p>
+                  <h2 id="mgr-comp-heading" class="panel-title">Scheduling Performance: FCFS vs. SmartRunway</h2>
+                  <p class="panel-subtitle">Aggregate delay and reserve-violation comparison</p>
                 </div>
               </header>
-              <dl id="mgr-perf-list" class="perf-summary-list"></dl>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Simulated Metric</th>
+                      <th scope="col">FCFS</th>
+                      <th scope="col">SmartRunway</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgr-comp-body"></tbody>
+                </table>
+              </div>
+              <p id="mgr-comp-explanation" class="panel-footnote"></p>
             </section>
           </div>
 
-          <div class="dashboard-row-2">
-            <section class="panel" aria-labelledby="mgr-chart-wait-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="mgr-chart-wait-heading" class="panel-title">Simulation Performance Chart: Est. Wait by Slot</h2>
-                  <p class="panel-subtitle">Projected sequence wait times across ranked aircraft</p>
-                </div>
-              </header>
-              <div id="mgr-wait-chart" class="chart-container"></div>
-            </section>
-
-            <section class="panel" aria-labelledby="mgr-chart-size-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="mgr-chart-size-heading" class="panel-title">Aircraft Size &amp; Occupancy Mix</h2>
-                  <p class="panel-subtitle">Small, Medium, and Large fleet distribution</p>
-                </div>
-              </header>
-              <div id="mgr-size-chart" class="analytics-body"></div>
-            </section>
-          </div>
+          <section class="panel panel-spaced" aria-labelledby="mgr-chart-wait-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="mgr-chart-wait-heading" class="panel-title">Projected Sequence Wait Across All Slots</h2>
+                <p id="mgr-chart-subtitle" class="panel-subtitle">Estimated additional wait per scheduled slot across all aircraft in active scenario</p>
+              </div>
+              <span id="mgr-urgency-summary" class="status-pill status-pill-amber">0 URGENT</span>
+            </header>
+            <div id="mgr-wait-chart" class="chart-container"></div>
+          </section>
         </section>
 
-        <!-- ========== VIEW: EMERGENCY OPERATIONS OFFICER DASHBOARD ========== -->
+        <!-- ========== PAGE 4: EMERGENCY OPERATIONS WATCH ========== -->
         <section id="view-emergency-dashboard" class="view-section" aria-labelledby="emergency-heading" hidden>
           <header class="view-header">
             <div>
               <h1 id="emergency-heading" class="view-title">Emergency Operations Watch</h1>
               <p class="view-subtitle">
-                Critical aircraft list, airborne urgency monitoring, alert history, and emergency overview.
+                Airborne endurance margin monitoring relative to configured 15 min simulation reserve assumption.
               </p>
             </div>
             <div class="view-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-navigate="alerts">
-                Full Alert History
-              </button>
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">
-                Scenario Controls
-              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-navigate="alerts">Complete Alert History</button>
+              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">What-If Simulator</button>
             </div>
           </header>
 
@@ -553,43 +482,43 @@
                 <span class="kpi-tag tag-red">CRITICAL</span>
               </div>
               <p id="emo-kpi-critical" class="kpi-value kpi-value-red">0</p>
-              <p class="kpi-subtext">Fuel endurance &le; 20 min</p>
+              <p class="kpi-subtext">Endurance margin &le; 0 min</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Warning Watch</span>
+                <span class="kpi-label">Warning Aircraft</span>
                 <span class="kpi-tag tag-amber">WARNING</span>
               </div>
               <p id="emo-kpi-warning" class="kpi-value">0</p>
-              <p class="kpi-subtext">Fuel endurance 21–40 min</p>
+              <p class="kpi-subtext">Margin 1–15 min above reserve</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Most Urgent Flight</span>
-                <span class="kpi-tag tag-red">PRIORITY</span>
+                <span class="kpi-label">Most Urgent Aircraft</span>
+                <span class="kpi-tag tag-red">LOWEST MARGIN</span>
               </div>
               <p id="emo-kpi-lowest" class="kpi-value">-- min</p>
-              <p id="emo-kpi-lowest-id" class="kpi-subtext">No critical aircraft</p>
+              <p id="emo-kpi-lowest-id" class="kpi-subtext">No airborne arrivals</p>
             </article>
 
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Alert Log Entries</span>
-                <span class="kpi-tag tag-sky">LOG</span>
+                <span class="kpi-label">Active Alerts</span>
+                <span class="kpi-tag tag-sky">ADVISORIES</span>
               </div>
               <p id="emo-kpi-alerts" class="kpi-value">0</p>
-              <p class="kpi-subtext">Active session advisories</p>
+              <p class="kpi-subtext">Critical &amp; warning notices</p>
             </article>
           </div>
 
-          <div class="overview-grid">
+          <div class="dashboard-row-2">
             <section class="panel" aria-labelledby="emo-critical-heading">
               <header class="panel-header">
                 <div>
                   <h2 id="emo-critical-heading" class="panel-title">Critical Aircraft</h2>
-                  <p class="panel-subtitle">Airborne flights at or below critical fuel threshold</p>
+                  <p class="panel-subtitle">Simulated endurance margin at or below 0 min</p>
                 </div>
               </header>
               <div class="table-wrap">
@@ -597,20 +526,22 @@
                   <thead>
                     <tr>
                       <th scope="col">Flight</th>
-                      <th scope="col">Model &amp; Size</th>
-                      <th scope="col">Fuel Endurance</th>
-                      <th scope="col">Est. Wait</th>
+                      <th scope="col">Rem. Endurance</th>
+                      <th scope="col">Est. Add. Wait</th>
+                      <th scope="col">Endurance Margin</th>
                       <th scope="col">Urgency</th>
                     </tr>
                   </thead>
                   <tbody id="emo-critical-body"></tbody>
                 </table>
               </div>
+            </section>
 
-              <header class="panel-header" style="border-top: 1px solid var(--border-subtle);">
+            <section class="panel" aria-labelledby="emo-warning-heading">
+              <header class="panel-header">
                 <div>
-                  <h3 class="panel-title">Warning Aircraft</h3>
-                  <p class="panel-subtitle">Airborne flights approaching endurance reserve</p>
+                  <h2 id="emo-warning-heading" class="panel-title">Warning Aircraft</h2>
+                  <p class="panel-subtitle">Approaching simulated endurance reserve</p>
                 </div>
               </header>
               <div class="table-wrap">
@@ -618,9 +549,9 @@
                   <thead>
                     <tr>
                       <th scope="col">Flight</th>
-                      <th scope="col">Model &amp; Size</th>
-                      <th scope="col">Fuel Endurance</th>
-                      <th scope="col">Est. Wait</th>
+                      <th scope="col">Rem. Endurance</th>
+                      <th scope="col">Est. Add. Wait</th>
+                      <th scope="col">Endurance Margin</th>
                       <th scope="col">Urgency</th>
                     </tr>
                   </thead>
@@ -628,64 +559,84 @@
                 </table>
               </div>
             </section>
-
-            <section class="panel" aria-labelledby="emo-endurance-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="emo-endurance-heading" class="panel-title">Endurance Monitoring</h2>
-                  <p class="panel-subtitle">Airborne fuel reserves ordered lowest to highest</p>
-                </div>
-              </header>
-              <div id="emo-endurance-list" class="endurance-list"></div>
-            </section>
           </div>
 
           <div class="dashboard-row-2">
             <section class="panel" aria-labelledby="emo-trend-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="emo-trend-heading" class="panel-title">Urgency Trend &amp; Endurance Profile</h2>
-                  <p class="panel-subtitle">Airborne fuel endurance across monitored arrivals</p>
+                  <h2 id="emo-trend-heading" class="panel-title">Endurance vs. Projected Wait</h2>
+                  <p class="panel-subtitle">Remaining endurance compared to projected additional wait &amp; 15 min reserve</p>
                 </div>
               </header>
-              <div id="emo-urgency-chart" class="chart-container"></div>
+              <div id="emo-endurance-list" class="endurance-list"></div>
             </section>
 
             <section class="panel" aria-labelledby="emo-alerts-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="emo-alerts-heading" class="panel-title">Active Alert History</h2>
-                  <p class="panel-subtitle">Latest urgency &amp; fuel threshold events</p>
+                  <h2 id="emo-alerts-heading" class="panel-title">Recent Critical &amp; Warning Alerts</h2>
+                  <p class="panel-subtitle">Latest urgency margin notices</p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">View All</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">Complete History</button>
               </header>
               <ul id="emo-recent-alerts" class="alerts-list"></ul>
             </section>
           </div>
         </section>
 
-        <!-- ========== VIEW: RUNWAY QUEUE (ATC & MANAGER) ========== -->
+        <!-- ========== PAGE 5: RUNWAY QUEUE ========== -->
         <section id="view-queue" class="view-section" aria-labelledby="queue-heading" hidden>
           <header class="view-header">
             <div>
-              <h1 id="queue-heading" class="view-title">Runway Queue &amp; Aircraft Monitor</h1>
-              <p id="queue-disclaimer" class="view-subtitle">
-                Simulated Recommendation Only — Preloaded traffic ranked by fuel urgency, wait fairness, and separation constraints.
+              <h1 id="queue-heading" class="view-title">Runway Queue</h1>
+              <p class="view-subtitle">
+                Complete aircraft sequence with search, filtering, and sorting across all waiting-time and endurance fields.
               </p>
-            </div>
-            <div class="view-actions">
-              <label for="queue-filter-op" class="sr-only">Filter by operation</label>
-              <select id="queue-filter-op" class="form-select">
-                <option value="all">All Operations</option>
-                <option value="Landing">Landing Only</option>
-                <option value="Takeoff">Takeoff Only</option>
-              </select>
             </div>
           </header>
 
-          <section class="panel">
+          <section class="panel panel-spaced">
+            <div class="queue-toolbar">
+              <div class="toolbar-field">
+                <label for="queue-search-input" class="sr-only">Search flight ID or airline</label>
+                <input
+                  type="search"
+                  id="queue-search-input"
+                  class="form-input"
+                  placeholder="Search Flight ID or Airline..."
+                >
+              </div>
+              <div class="toolbar-field">
+                <label for="queue-filter-op" class="sr-only">Filter by operation</label>
+                <select id="queue-filter-op" class="form-select">
+                  <option value="all">All Operations</option>
+                  <option value="Landing">Landing Only</option>
+                  <option value="Takeoff">Takeoff Only</option>
+                </select>
+              </div>
+              <div class="toolbar-field">
+                <label for="queue-filter-urgency" class="sr-only">Filter by urgency</label>
+                <select id="queue-filter-urgency" class="form-select">
+                  <option value="all">All Urgency States</option>
+                  <option value="critical">Critical</option>
+                  <option value="warning">Warning</option>
+                  <option value="normal">Normal</option>
+                </select>
+              </div>
+              <div class="toolbar-field">
+                <label for="queue-sort-by" class="sr-only">Sort queue</label>
+                <select id="queue-sort-by" class="form-select">
+                  <option value="rank">Sort: Priority Rank</option>
+                  <option value="currentWait">Sort: Current Waiting Time</option>
+                  <option value="projectedWait">Sort: Projected Total Wait</option>
+                  <option value="endurance">Sort: Remaining Endurance</option>
+                </select>
+              </div>
+            </div>
+
             <div class="table-wrap">
-              <table class="data-table" aria-label="Aircraft Queue Table">
+              <table class="data-table" aria-label="Complete Runway Queue Table">
                 <thead>
                   <tr>
                     <th scope="col">Rank</th>
@@ -694,8 +645,9 @@
                     <th scope="col">Size</th>
                     <th scope="col">Operation</th>
                     <th scope="col">Remaining Endurance</th>
-                    <th scope="col">Waiting Time</th>
-                    <th scope="col">Est. Additional Wait</th>
+                    <th scope="col">Current Wait</th>
+                    <th scope="col">Est. Add. Wait</th>
+                    <th scope="col">Projected Total Wait</th>
                     <th scope="col">Urgency</th>
                     <th scope="col">Recommendation Explanation</th>
                   </tr>
@@ -706,12 +658,14 @@
           </section>
         </section>
 
-        <!-- ========== VIEW: ALERTS & ADVISORIES (EMERGENCY OFFICER) ========== -->
+        <!-- ========== PAGE 6: ALERTS AND ADVISORIES ========== -->
         <section id="view-alerts" class="view-section" aria-labelledby="alerts-heading" hidden>
           <header class="view-header">
             <div>
               <h1 id="alerts-heading" class="view-title">Alerts &amp; Advisories</h1>
-              <p class="view-subtitle">Real-time urgency notices and system status log.</p>
+              <p class="view-subtitle">
+                Complete simulation alert history with endurance margin details and acknowledgement tracking.
+              </p>
             </div>
             <div class="view-actions">
               <label for="alert-severity-filter" class="sr-only">Filter alerts by severity</label>
@@ -719,23 +673,37 @@
                 <option value="all">All Severities</option>
                 <option value="critical">Critical</option>
                 <option value="warning">Warning</option>
-                <option value="info">Info</option>
+                <option value="info">Information</option>
               </select>
             </div>
           </header>
 
           <section class="panel">
-            <ul id="alerts-feed-list" class="alerts-list" aria-label="System Alerts Feed"></ul>
+            <div class="table-wrap">
+              <table class="data-table" aria-label="Alert History Table">
+                <thead>
+                  <tr>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Flight ID</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Alert Title</th>
+                    <th scope="col">Alert Explanation</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="alerts-table-body"></tbody>
+              </table>
+            </div>
           </section>
         </section>
 
-        <!-- ========== VIEW: SIMULATION CONTROLS (ALL ROLES) ========== -->
+        <!-- ========== PAGE 7: WHAT-IF SIMULATOR ========== -->
         <section id="view-simulator" class="view-section" aria-labelledby="simulator-heading" hidden>
           <header class="view-header">
             <div>
-              <h1 id="simulator-heading" class="view-title">What-If Simulator &amp; Schedule Comparison</h1>
+              <h1 id="simulator-heading" class="view-title">What-If Simulator</h1>
               <p class="view-subtitle">
-                Simulated outcomes only — advance time, test fuel endurance thresholds, and compare FCFS vs. SmartRunway priority scheduling.
+                Illustrative simulation only — advance the clock, test runway occupancy, and compare FCFS against SmartRunway priority scheduling.
               </p>
             </div>
             <div class="sim-clock-pill" aria-label="Simulated Clock">
@@ -748,8 +716,8 @@
             <section class="panel" aria-labelledby="dataset-panel-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="dataset-panel-heading" class="panel-title">Predefined Demo Datasets</h2>
-                  <p class="panel-subtitle">Select a scenario to update the shared aircraft queue.</p>
+                  <h2 id="dataset-panel-heading" class="panel-title">Scenario Selection</h2>
+                  <p class="panel-subtitle">Updates all role consoles from a single shared state</p>
                 </div>
               </header>
               <div id="dataset-selector-list" class="dataset-list"></div>
@@ -758,8 +726,8 @@
             <section class="panel" aria-labelledby="sim-state-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="sim-state-heading" class="panel-title">Simulation Engine Controls</h2>
-                  <p class="panel-subtitle">Each tick advances 1 simulated minute of waiting &amp; fuel burn.</p>
+                  <h2 id="sim-state-heading" class="panel-title">Simulation Controls</h2>
+                  <p class="panel-subtitle">Each tick advances +1 min wait and burns 1 min airborne endurance</p>
                 </div>
                 <span id="sim-status-badge" class="status-pill status-pill-sky">STANDBY</span>
               </header>
@@ -768,7 +736,7 @@
                   <button type="button" id="sim-start-btn" class="btn btn-primary btn-sm">Start</button>
                   <button type="button" id="sim-pause-btn" class="btn btn-secondary btn-sm" disabled>Pause</button>
                   <button type="button" id="sim-resume-btn" class="btn btn-primary btn-sm hidden">Resume</button>
-                  <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset Simulation</button>
+                  <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset</button>
                   <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary btn-sm">Set Runway Occupied</button>
                 </div>
 
@@ -781,9 +749,7 @@
                   </div>
                 </div>
 
-                <p class="sim-note">
-                  Simulated outcomes are illustrative only and do not represent real airport performance or certified clearances.
-                </p>
+                <dl id="sim-scenario-stats" class="sim-mini-stats"></dl>
               </div>
             </section>
           </div>
@@ -793,7 +759,7 @@
               <header class="panel-header">
                 <div>
                   <h2 id="comp-table-heading" class="panel-title">FCFS vs. SmartRunway Comparison</h2>
-                  <p class="panel-subtitle">Simulated metrics on current active traffic</p>
+                  <p class="panel-subtitle">Evaluated on identical initial aircraft, occupancy, and separation assumptions</p>
                 </div>
                 <span class="status-pill status-pill-sky">SIMULATED</span>
               </header>
@@ -809,18 +775,29 @@
                   <tbody id="sim-comparison-body"></tbody>
                 </table>
               </div>
+              <p id="sim-comparison-explanation" class="panel-footnote"></p>
             </section>
 
             <section class="panel" aria-labelledby="comp-chart-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="comp-chart-heading" class="panel-title">Simulated Outcomes Chart</h2>
-                  <p class="panel-subtitle">Lower wait &amp; fewer threshold violations indicate better simulated efficiency</p>
+                  <h2 id="comp-chart-heading" class="panel-title">Comparison Chart</h2>
+                  <p class="panel-subtitle">Amber: FCFS · Green: SmartRunway Priority</p>
                 </div>
               </header>
               <div id="sim-comparison-chart" class="analytics-body"></div>
             </section>
           </div>
+
+          <section class="panel panel-spaced" aria-labelledby="sim-log-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="sim-log-heading" class="panel-title">Simulation Event Log</h2>
+                <p class="panel-subtitle">Chronological record of simulation ticks, threshold crossings, and scenario changes</p>
+              </div>
+            </header>
+            <ul id="sim-event-log" class="timeline-list"></ul>
+          </section>
         </section>
       </main>
     </div>

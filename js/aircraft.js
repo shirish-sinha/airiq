@@ -1,14 +1,43 @@
 (function (global) {
   "use strict";
 
-  const STORAGE_KEY = "smartrunway_shared_state_v1";
+  const STORAGE_KEY = "smartrunway_shared_state_v2";
 
   /**
-   * Central Predefined Demo Datasets
-   * Modify or extend scenarios in this single location.
-   * Rules:
-   * - Landing aircraft include simulated remaining fuelMinutes.
-   * - Takeoff aircraft have fuelMinutes: null and no airborne fuel urgency.
+   * Aircraft size directly governs simulated runway occupancy duration.
+   * Size does NOT automatically elevate fuel urgency.
+   */
+  const SIZE_OCCUPANCY_MINUTES = {
+    Small: 2,
+    Medium: 3,
+    Large: 4
+  };
+
+  function buildRecord(raw) {
+    const isLanding = raw.operation === "Landing";
+    const endurance = isLanding && typeof raw.initialEnduranceMinutes === "number"
+      ? raw.initialEnduranceMinutes
+      : null;
+
+    return {
+      id: raw.id,
+      airline: raw.airline,
+      model: raw.model,
+      size: raw.size,
+      operation: raw.operation,
+      initialEnduranceMinutes: endurance,
+      remainingEnduranceMinutes: endurance,
+      currentWaitingMinutes: raw.currentWaitingMinutes,
+      requestTimestamp: raw.requestTimestamp,
+      occupancyMinutes: SIZE_OCCUPANCY_MINUTES[raw.size] || 3,
+      status: raw.status
+    };
+  }
+
+  /**
+   * Central Predefined Demo Scenarios
+   * All roles share this single source of truth.
+   * Takeoff aircraft have initialEnduranceMinutes: null and remainingEnduranceMinutes: null.
    */
   const DATASETS = {
     standard: {
@@ -16,174 +45,138 @@
       name: "Standard Traffic",
       description: "Balanced mix of 12 fictional arrivals and departures on RWY 27L.",
       aircraft: [
-        {
+        buildRecord({
           id: "SL-412",
           airline: "SkyLine Regional",
           model: "A320neo",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 16,
-          waitingMinutes: 4,
+          initialEnduranceMinutes: 18,
+          currentWaitingMinutes: 4,
           requestTimestamp: "12:41:10 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 1,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "AQ-809",
           airline: "AeroQuest",
           model: "B737-800",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 28,
-          waitingMinutes: 8,
+          initialEnduranceMinutes: 30,
+          currentWaitingMinutes: 8,
           requestTimestamp: "12:37:45 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Warning",
-          schedulingRank: 2,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "CR-330",
           airline: "CloudReach",
           model: "ATR 72-600",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 22,
-          waitingMinutes: 6,
+          initialEnduranceMinutes: 25,
+          currentWaitingMinutes: 6,
           requestTimestamp: "12:39:20 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Warning",
-          schedulingRank: 3,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "NV-204",
           airline: "NovaJet",
           model: "E190-E2",
           size: "Small",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 11,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 11,
           requestTimestamp: "12:34:05 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 4,
           status: "TAXIING"
-        },
-        {
+        }),
+        buildRecord({
           id: "SK-518",
           airline: "Stratos Airways",
           model: "A350-900",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 46,
-          waitingMinutes: 14,
+          initialEnduranceMinutes: 52,
+          currentWaitingMinutes: 14,
           requestTimestamp: "12:31:50 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 5,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "HL-107",
           airline: "HorizonAir",
           model: "B787-9",
           size: "Large",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 15,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 15,
           requestTimestamp: "12:30:12 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 6,
           status: "HOLD SHORT"
-        },
-        {
+        }),
+        buildRecord({
           id: "VG-615",
           airline: "Vanguard Air",
           model: "A321neo",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 35,
-          waitingMinutes: 9,
+          initialEnduranceMinutes: 38,
+          currentWaitingMinutes: 9,
           requestTimestamp: "12:36:30 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Warning",
-          schedulingRank: 7,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "MR-221",
           airline: "Meridian Express",
           model: "CRJ-900",
           size: "Small",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 7,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 7,
           requestTimestamp: "12:38:55 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 8,
           status: "TAXIING"
-        },
-        {
+        }),
+        buildRecord({
           id: "AQ-940",
           airline: "AeroQuest",
           model: "B777-300ER",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 54,
-          waitingMinutes: 12,
+          initialEnduranceMinutes: 64,
+          currentWaitingMinutes: 12,
           requestTimestamp: "12:33:40 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 9,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "SL-784",
           airline: "SkyLine Regional",
           model: "Dash 8 Q400",
           size: "Small",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 5,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 5,
           requestTimestamp: "12:40:15 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 10,
           status: "GATE READY"
-        },
-        {
+        }),
+        buildRecord({
           id: "NV-509",
           airline: "NovaJet",
           model: "B737 MAX 8",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 19,
-          waitingMinutes: 5,
+          initialEnduranceMinutes: 21,
+          currentWaitingMinutes: 5,
           requestTimestamp: "12:40:42 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 11,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "SK-882",
           airline: "Stratos Airways",
           model: "A330-300",
           size: "Large",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 17,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 17,
           requestTimestamp: "12:28:30 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 12,
           status: "HOLD SHORT"
-        }
+        })
       ]
     },
     peak: {
@@ -191,307 +184,244 @@
       name: "Peak Arrival Bank",
       description: "High-density wave of 11 flights with compressed arrival intervals.",
       aircraft: [
-        {
+        buildRecord({
           id: "AQ-914",
           airline: "AeroQuest",
           model: "B737 MAX 8",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 14,
-          waitingMinutes: 3,
+          initialEnduranceMinutes: 17,
+          currentWaitingMinutes: 3,
           requestTimestamp: "12:42:05 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 1,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "SL-119",
           airline: "SkyLine Regional",
           model: "A321neo",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 18,
-          waitingMinutes: 6,
+          initialEnduranceMinutes: 22,
+          currentWaitingMinutes: 6,
           requestTimestamp: "12:39:10 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 2,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "VG-602",
           airline: "Vanguard Air",
           model: "B777-300ER",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 27,
-          waitingMinutes: 10,
+          initialEnduranceMinutes: 34,
+          currentWaitingMinutes: 10,
           requestTimestamp: "12:35:25 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Warning",
-          schedulingRank: 3,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "NV-741",
           airline: "NovaJet",
           model: "A220-300",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 36,
-          waitingMinutes: 13,
+          initialEnduranceMinutes: 42,
+          currentWaitingMinutes: 13,
           requestTimestamp: "12:32:18 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Warning",
-          schedulingRank: 4,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "CR-215",
           airline: "CloudReach",
           model: "CRJ-900",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 52,
-          waitingMinutes: 16,
+          initialEnduranceMinutes: 58,
+          currentWaitingMinutes: 16,
           requestTimestamp: "12:29:40 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 5,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "SK-088",
           airline: "Stratos Airways",
           model: "B787-10",
           size: "Large",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 19,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 19,
           requestTimestamp: "12:26:50 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 6,
           status: "HOLD SHORT"
-        },
-        {
+        }),
+        buildRecord({
           id: "HL-552",
           airline: "HorizonAir",
           model: "A320",
           size: "Medium",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 21,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 21,
           requestTimestamp: "12:24:15 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Normal",
-          schedulingRank: 7,
           status: "TAXIING"
-        },
-        {
+        }),
+        buildRecord({
           id: "MR-403",
           airline: "Meridian Express",
           model: "E175",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 23,
-          waitingMinutes: 7,
+          initialEnduranceMinutes: 27,
+          currentWaitingMinutes: 7,
           requestTimestamp: "12:38:02 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Warning",
-          schedulingRank: 8,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "AQ-771",
           airline: "AeroQuest",
           model: "A350-1000",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 44,
-          waitingMinutes: 14,
+          initialEnduranceMinutes: 49,
+          currentWaitingMinutes: 14,
           requestTimestamp: "12:31:12 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 9,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "VG-889",
           airline: "Vanguard Air",
           model: "B737-900",
           size: "Medium",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 12,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 12,
           requestTimestamp: "12:33:05 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Normal",
-          schedulingRank: 10,
           status: "TAXIING"
-        },
-        {
+        }),
+        buildRecord({
           id: "SL-645",
           airline: "SkyLine Regional",
           model: "ATR 72-600",
           size: "Small",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 9,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 9,
           requestTimestamp: "12:36:18 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 11,
           status: "GATE READY"
-        }
+        })
       ]
     },
     emergency: {
       id: "emergency",
       name: "Low-Fuel Priority Watch",
-      description: "10 flights with multiple airborne arrivals near minimum reserve thresholds.",
+      description: "10 flights with multiple airborne arrivals near configured reserve thresholds.",
       aircraft: [
-        {
+        buildRecord({
           id: "HL-001",
           airline: "HorizonAir",
           model: "B737-800",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 11,
-          waitingMinutes: 2,
+          initialEnduranceMinutes: 14,
+          currentWaitingMinutes: 2,
           requestTimestamp: "12:43:05 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 1,
           status: "PRIORITY"
-        },
-        {
+        }),
+        buildRecord({
           id: "SL-770",
           airline: "SkyLine Regional",
           model: "A320neo",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 15,
-          waitingMinutes: 5,
+          initialEnduranceMinutes: 19,
+          currentWaitingMinutes: 5,
           requestTimestamp: "12:40:12 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Critical",
-          schedulingRank: 2,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "AQ-310",
           airline: "AeroQuest",
           model: "A330-200",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 19,
-          waitingMinutes: 8,
+          initialEnduranceMinutes: 24,
+          currentWaitingMinutes: 8,
           requestTimestamp: "12:37:30 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Critical",
-          schedulingRank: 3,
           status: "HOLDING"
-        },
-        {
+        }),
+        buildRecord({
           id: "NV-408",
           airline: "NovaJet",
           model: "B737-900",
           size: "Medium",
           operation: "Landing",
-          fuelMinutes: 26,
-          waitingMinutes: 11,
+          initialEnduranceMinutes: 32,
+          currentWaitingMinutes: 11,
           requestTimestamp: "12:34:40 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Warning",
-          schedulingRank: 4,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "CR-118",
           airline: "CloudReach",
           model: "CRJ-700",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 33,
-          waitingMinutes: 12,
+          initialEnduranceMinutes: 39,
+          currentWaitingMinutes: 12,
           requestTimestamp: "12:33:15 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Warning",
-          schedulingRank: 5,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "SK-504",
           airline: "Stratos Airways",
           model: "B787-9",
           size: "Large",
           operation: "Landing",
-          fuelMinutes: 48,
-          waitingMinutes: 15,
+          initialEnduranceMinutes: 56,
+          currentWaitingMinutes: 15,
           requestTimestamp: "12:30:22 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 6,
           status: "APPROACH"
-        },
-        {
+        }),
+        buildRecord({
           id: "MR-902",
           airline: "Meridian Express",
           model: "E195-E2",
           size: "Small",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 17,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 17,
           requestTimestamp: "12:28:10 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Normal",
-          schedulingRank: 7,
           status: "HOLD SHORT"
-        },
-        {
+        }),
+        buildRecord({
           id: "VG-329",
           airline: "Vanguard Air",
           model: "A321neo",
           size: "Medium",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 14,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 14,
           requestTimestamp: "12:31:00 UTC",
-          occupancyMinutes: 3,
-          urgencyStatus: "Normal",
-          schedulingRank: 8,
           status: "TAXIING"
-        },
-        {
+        }),
+        buildRecord({
           id: "AQ-612",
           airline: "AeroQuest",
           model: "B777-200LR",
           size: "Large",
           operation: "Takeoff",
-          fuelMinutes: null,
-          waitingMinutes: 20,
+          initialEnduranceMinutes: null,
+          currentWaitingMinutes: 20,
           requestTimestamp: "12:25:45 UTC",
-          occupancyMinutes: 4,
-          urgencyStatus: "Normal",
-          schedulingRank: 9,
           status: "HOLD SHORT"
-        },
-        {
+        }),
+        buildRecord({
           id: "SL-251",
           airline: "SkyLine Regional",
           model: "Dash 8 Q400",
           size: "Small",
           operation: "Landing",
-          fuelMinutes: 29,
-          waitingMinutes: 9,
+          initialEnduranceMinutes: 29,
+          currentWaitingMinutes: 9,
           requestTimestamp: "12:36:05 UTC",
-          occupancyMinutes: 2,
-          urgencyStatus: "Warning",
-          schedulingRank: 10,
           status: "HOLDING"
-        }
+        })
       ]
     }
   };
@@ -503,7 +433,14 @@
   }
 
   function isValidAircraftRecord(item) {
-    return item && typeof item.id === "string" && typeof item.airline === "string" && typeof item.size === "string";
+    return (
+      item &&
+      typeof item.id === "string" &&
+      typeof item.airline === "string" &&
+      typeof item.size === "string" &&
+      typeof item.currentWaitingMinutes === "number" &&
+      "remainingEnduranceMinutes" in item
+    );
   }
 
   function loadSharedState() {
@@ -523,7 +460,7 @@
         }
       }
     } catch (err) {
-      // Fallback to default dataset if storage is unavailable or malformed
+      // Fallback to default dataset
     }
 
     const defaultState = {
@@ -539,13 +476,17 @@
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
-      // Ignore storage quota errors in restricted environments
+      // Ignore storage quota errors
     }
   }
 
   let sharedState = loadSharedState();
 
   const AircraftModule = {
+    getSizeOccupancyMap: function () {
+      return Object.assign({}, SIZE_OCCUPANCY_MINUTES);
+    },
+
     getDatasets: function () {
       return Object.keys(DATASETS).map(function (key) {
         return {
@@ -596,42 +537,23 @@
       return this.setDataset(sharedState.datasetId || "standard");
     },
 
-    advanceMinute: function (assessUrgencyFn) {
-      const crossedAlerts = [];
-
+    advanceMinute: function () {
       sharedState.aircraft = sharedState.aircraft.map(function (ac) {
-        const prevUrgency = assessUrgencyFn ? assessUrgencyFn(ac).level : "normal";
-        const nextWait = (typeof ac.waitingMinutes === "number" ? ac.waitingMinutes : 0) + 1;
-        let nextFuel = ac.fuelMinutes;
+        const nextWait = (typeof ac.currentWaitingMinutes === "number" ? ac.currentWaitingMinutes : 0) + 1;
+        let nextRemaining = ac.remainingEnduranceMinutes;
 
-        if (ac.operation === "Landing" && typeof ac.fuelMinutes === "number") {
-          nextFuel = Math.max(0, ac.fuelMinutes - 1);
+        if (ac.operation === "Landing" && typeof ac.remainingEnduranceMinutes === "number") {
+          nextRemaining = Math.max(0, ac.remainingEnduranceMinutes - 1);
         }
 
-        const updated = Object.assign({}, ac, {
-          waitingMinutes: nextWait,
-          fuelMinutes: nextFuel
+        return Object.assign({}, ac, {
+          currentWaitingMinutes: nextWait,
+          remainingEnduranceMinutes: nextRemaining
         });
-
-        if (assessUrgencyFn) {
-          const nextUrgency = assessUrgencyFn(updated).level;
-          if (nextUrgency !== prevUrgency && (nextUrgency === "warning" || nextUrgency === "critical")) {
-            crossedAlerts.push({
-              aircraft: updated,
-              from: prevUrgency,
-              to: nextUrgency
-            });
-          }
-        }
-
-        return updated;
       });
 
       saveSharedState(sharedState);
-      return {
-        aircraft: cloneList(sharedState.aircraft),
-        crossedAlerts: crossedAlerts
-      };
+      return cloneList(sharedState.aircraft);
     }
   };
 

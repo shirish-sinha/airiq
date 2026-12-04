@@ -258,6 +258,7 @@ select:focus-visible,
 
 .badge-amber,
 .tag-amber,
+.status-pill-amber,
 .urgency-warning {
   background-color: var(--tint-amber);
   color: var(--color-amber);
@@ -766,6 +767,7 @@ select:focus-visible,
 
 .main-content {
   flex: 1;
+  min-width: 0;
   padding: 24px 28px;
   overflow-x: hidden;
 }
@@ -1662,4 +1664,186 @@ select:focus-visible,
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+
+/* ==========================================================================
+   Redesigned Components & Responsiveness Polish
+   ========================================================================== */
+
+.panel {
+  min-width: 0;
+}
+
+.panel-spaced {
+  margin-bottom: 18px;
+}
+
+.panel-footnote {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  background-color: rgba(11, 18, 32, 0.35);
+}
+
+/* Demo Role Autofill Buttons on Login */
+.demo-accounts-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.demo-role-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.demo-role-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.demo-role-btn:hover {
+  border-color: var(--accent-primary);
+  background-color: rgba(56, 189, 248, 0.06);
+}
+
+.demo-role-btn.selected {
+  border-color: var(--accent-primary);
+  background-color: rgba(56, 189, 248, 0.1);
+}
+
+/* Queue Toolbar (Search, Filters, Sort) */
+.queue-toolbar {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, 1fr);
+  gap: 10px;
+}
+
+.toolbar-field .form-input,
+.toolbar-field .form-select {
+  width: 100%;
+}
+
+@media (max-width: 1024px) {
+  .queue-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .queue-toolbar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Size Bars Stack inside Manager Distribution */
+.size-bars-stack {
+  display: grid;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Simulator Mini Stats */
+.sim-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sim-stat-chip {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.sim-stat-chip dt {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.sim-stat-chip dd {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+/* Alert Acknowledgement Button */
+.ack-btn {
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.ack-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.ack-btn.acknowledged {
+  background-color: var(--tint-green);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: var(--color-signal-green);
+}
+
+/* Endurance vs Wait Dual Visual */
+.endurance-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.endurance-margin-pos {
+  color: var(--color-signal-green);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.endurance-margin-warn {
+  color: var(--color-amber);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.endurance-margin-crit {
+  color: var(--color-alert-red);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+@media (max-width: 1024px) {
+  .view-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .view-actions {
+    flex-wrap: wrap;
+  }
 }

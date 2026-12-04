@@ -4,24 +4,31 @@
   /**
    * SmartRunway Rule-Based Simulation Scheduling Engine
    * --------------------------------------------------
-   * NOTE: This is an illustrative hackathon simulation, not a certified
-   * air traffic control system. Outputs are simulated recommendations only.
+   * Educational / hackathon decision-support simulation only.
+   * Uses configurable illustrative simulation assumptions, not certified ATC rules.
    */
 
   const DEFAULT_CONFIG = {
-    fuelThresholds: {
-      criticalMaxMinutes: 20,
-      warningMaxMinutes: 40
-    },
-    separationMinutes: 2,
-    occupiedRunwayDelayMinutes: 3,
-    fairnessThresholdMinutes: 15
+    reserveMinutes: 15,            // Simulated airborne reserve assumption
+    warningMarginMinutes: 15,      // Warning when endurance margin <= 15 min
+    criticalMarginMinutes: 0,      // Critical when endurance margin <= 0 min
+    separationMinutes: 2,          // Simulated separation buffer between operations
+    occupiedRunwayDelayMinutes: 3, // Initial wait added when RWY 27L is occupied
+    fairnessThresholdMinutes: 15   // Current wait threshold for fairness boost
   };
 
   function resolveConfig(customConfig) {
-    if (!customConfig) return DEFAULT_CONFIG;
+    if (!customConfig) return Object.assign({}, DEFAULT_CONFIG);
     return {
-      fuelThresholds: Object.assign({}, DEFAULT_CONFIG.fuelThresholds, customConfig.fuelThresholds || {}),
+      reserveMinutes: typeof customConfig.reserveMinutes === "number"
+        ? customConfig.reserveMinutes
+        : DEFAULT_CONFIG.reserveMinutes,
+      warningMarginMinutes: typeof customConfig.warningMarginMinutes === "number"
+        ? customConfig.warningMarginMinutes
+        : DEFAULT_CONFIG.warningMarginMinutes,
+      criticalMarginMinutes: typeof customConfig.criticalMarginMinutes === "number"
+        ? customConfig.criticalMarginMinutes
+        : DEFAULT_CONFIG.criticalMarginMinutes,
       separationMinutes: typeof customConfig.separationMinutes === "number"
         ? customConfig.separationMinutes
         : DEFAULT_CONFIG.separationMinutes,
@@ -35,294 +42,392 @@
   }
 
   /**
-   * 1. Assess aircraft urgency using configurable fuel thresholds.
-   * Takeoff aircraft are never assigned an artificial airborne fuel urgency score.
+   * A. Urgency Assessment & Endurance Margin Calculation
+   * Endurance Margin = Remaining Endurance - Estimated Additional Wait - Configured Reserve
+   * Takeoff aircraft never receive an artificial airborne fuel urgency value.
    */
-  function assessAircraftUrgency(aircraft, customConfig) {
+  function assessAircraftUrgency(aircraft, estimatedAdditionalWaitMinutes, customConfig) {
     const cfg = resolveConfig(customConfig);
+    const addWait = typeof estimatedAdditionalWaitMinutes === "number" ? estimatedAdditionalWaitMinutes : 0;
 
-    if (aircraft.operation === "Landing" && typeof aircraft.fuelMinutes === "number") {
-      if (aircraft.fuelMinutes <= cfg.fuelThresholds.criticalMaxMinutes) {
+    if (aircraft.operation === "Landing" && typeof aircraft.remainingEnduranceMinutes === "number") {
+      const remaining = aircraft.remainingEnduranceMinutes;
+      const margin = remaining - addWait - cfg.reserveMinutes;
+
+      if (margin <= cfg.criticalMarginMinutes || remaining <= cfg.reserveMinutes) {
         return {
           level: "critical",
           label: "CRITICAL",
           color: "red",
-          tierWeight: 3
+          enduranceMarginMinutes: margin
         };
       }
-      if (aircraft.fuelMinutes <= cfg.fuelThresholds.warningMaxMinutes) {
+      if (margin <= cfg.warningMarginMinutes) {
         return {
           level: "warning",
           label: "WARNING",
           color: "amber",
-          tierWeight: 2
+          enduranceMarginMinutes: margin
         };
       }
       return {
         level: "normal",
         label: "NORMAL",
         color: "green",
-        tierWeight: 1
+        enduranceMarginMinutes: margin
       };
     }
 
-    // Takeoff aircraft: ground operation, no airborne fuel urgency
     return {
       level: "normal",
       label: "NORMAL",
       color: "green",
-      tierWeight: 0
+      enduranceMarginMinutes: null
     };
   }
 
-  /**
-   * 2. Calculate current waiting time (in minutes).
-   */
-  function calculateWaitingTime(aircraft) {
-    if (typeof aircraft.waitingMinutes === "number" && aircraft.waitingMinutes >= 0) {
-      return aircraft.waitingMinutes;
+  function computeInitialPriorityGroup(aircraft, cfg) {
+    const wait = typeof aircraft.currentWaitingMinutes === "number" ? aircraft.currentWaitingMinutes : 0;
+
+    if (aircraft.operation === "Landing" && typeof aircraft.remainingEnduranceMinutes === "number") {
+      const rem = aircraft.remainingEnduranceMinutes;
+      // Group 4: Immediate critical airborne endurance (<= reserve + 5m buffer)
+      if (rem <= cfg.reserveMinutes + 5) {
+        return { group: 4, primaryKey: -rem, secondaryKey: wait };
+      }
+      // Group 3: Approaching reserve window (<= reserve + warningMargin + 10m buffer = 40m)
+      if (rem <= cfg.reserveMinutes + cfg.warningMarginMinutes + 10) {
+        return { group: 3, primaryKey: -rem, secondaryKey: wait };
+      }
+      // Group 2: Fairness-elevated traffic (normal-margin arrivals or departures waiting >= threshold)
+      if (wait >= cfg.fairnessThresholdMinutes) {
+        return { group: 2, primaryKey: wait, secondaryKey: -rem };
+      }
+      // Group 1: Comfortable-endurance airborne arrivals ordered by remaining endurance
+      return { group: 1, primaryKey: -rem, secondaryKey: wait };
     }
-    return 0;
+
+    // Takeoff aircraft: no airborne fuel urgency; fairness boost when waiting >= threshold
+    if (wait >= cfg.fairnessThresholdMinutes) {
+      return { group: 2, primaryKey: wait, secondaryKey: 0 };
+    }
+    return { group: 0, primaryKey: wait, secondaryKey: 0 };
   }
 
   /**
-   * 3. Check simulation constraints (runway availability, occupancy, separation).
+   * B. Priority Ranking (deterministic, transparent rule-based sort)
    */
-  function checkSimulationConstraints(aircraft, runwayState, customConfig) {
+  function rankEligibleAircraft(aircraftList, customConfig) {
     const cfg = resolveConfig(customConfig);
-    const isOccupied = Boolean(runwayState && runwayState.isOccupied);
-    const occupancyMinutes = typeof aircraft.occupancyMinutes === "number" && aircraft.occupancyMinutes > 0
-      ? aircraft.occupancyMinutes
-      : 3;
-
-    return {
-      eligible: true,
-      runwayAvailable: !isOccupied,
-      occupancyMinutes: occupancyMinutes,
-      separationMinutes: cfg.separationMinutes,
-      constraintNote: isOccupied
-        ? "Runway currently occupied (+" + cfg.occupiedRunwayDelayMinutes + " min initial delay)"
-        : "Runway available · " + occupancyMinutes + " min occupancy + " + cfg.separationMinutes + " min separation"
-    };
-  }
-
-  function buildRecommendationReason(aircraft, urgency, waitMinutes, cfg) {
-    if (aircraft.operation === "Landing") {
-      if (urgency.level === "critical") {
-        return "Simulated advisory: Critical fuel endurance (" + aircraft.fuelMinutes + " min remaining) prioritized first.";
-      }
-      if (urgency.level === "warning") {
-        return "Simulated advisory: Warning fuel margin (" + aircraft.fuelMinutes + " min) with " + waitMinutes + " min waited.";
-      }
-      if (waitMinutes >= cfg.fairnessThresholdMinutes) {
-        return "Simulated advisory: Normal fuel (" + aircraft.fuelMinutes + " min), elevated by " + waitMinutes + " min wait fairness.";
-      }
-      return "Simulated advisory: Normal landing endurance (" + aircraft.fuelMinutes + " min remaining).";
-    }
-
-    if (waitMinutes >= cfg.fairnessThresholdMinutes) {
-      return "Simulated advisory: Takeoff departure prioritized by wait-time fairness (" + waitMinutes + " min waited).";
-    }
-    return "Simulated advisory: Ground departure queued with " + waitMinutes + " min waited.";
-  }
-
-  function computePriorityKey(item, cfg) {
-    const isLanding = item.operation === "Landing";
-    const wait = item.waitingMinutes;
-    const fairnessBoost = wait >= cfg.fairnessThresholdMinutes ? 1 : 0;
-
-    // Tier 4: Critical Landing
-    if (isLanding && item.urgency.level === "critical") {
-      return { group: 4, primaryMetric: -item.fuelMinutes, waitMetric: wait };
-    }
-    // Tier 3: Warning Landing
-    if (isLanding && item.urgency.level === "warning") {
-      return { group: 3, primaryMetric: -item.fuelMinutes, waitMetric: wait };
-    }
-    // Tier 2: High-wait fairness (Takeoff or Normal Landing waiting >= threshold)
-    if (fairnessBoost === 1) {
-      return {
-        group: 2,
-        primaryMetric: wait,
-        waitMetric: isLanding ? -item.fuelMinutes : wait
-      };
-    }
-    // Tier 1: Normal Landing ordered by fuel endurance
-    if (isLanding) {
-      return { group: 1, primaryMetric: -item.fuelMinutes, waitMetric: wait };
-    }
-    // Tier 0: Standard Takeoff ordered by waiting time
-    return { group: 0, primaryMetric: wait, waitMetric: wait };
-  }
-
-  /**
-   * 4. Rank eligible aircraft transparently.
-   * Handles identical endurance ties deterministically via waiting time,
-   * occupancy duration, request timestamp, and flight ID.
-   */
-  function rankEligibleAircraft(aircraftList, runwayState, customConfig) {
-    const cfg = resolveConfig(customConfig);
-
-    const enriched = aircraftList.map(function (ac) {
-      const urgency = assessAircraftUrgency(ac, cfg);
-      const waitMinutes = calculateWaitingTime(ac);
-      const constraints = checkSimulationConstraints(ac, runwayState, cfg);
-      const reason = buildRecommendationReason(ac, urgency, waitMinutes, cfg);
-
-      return Object.assign({}, ac, {
-        urgency: urgency,
-        waitingMinutes: waitMinutes,
-        constraints: constraints,
-        recommendationReason: reason
-      });
+    const list = (Array.isArray(aircraftList) ? aircraftList : []).map(function (ac) {
+      return Object.assign({}, ac);
     });
 
-    enriched.sort(function (a, b) {
-      const keyA = computePriorityKey(a, cfg);
-      const keyB = computePriorityKey(b, cfg);
+    list.sort(function (a, b) {
+      const ka = computeInitialPriorityGroup(a, cfg);
+      const kb = computeInitialPriorityGroup(b, cfg);
 
-      if (keyB.group !== keyA.group) {
-        return keyB.group - keyA.group;
+      if (kb.group !== ka.group) {
+        return kb.group - ka.group;
       }
-      if (keyB.primaryMetric !== keyA.primaryMetric) {
-        return keyB.primaryMetric - keyA.primaryMetric;
+      if (kb.primaryKey !== ka.primaryKey) {
+        return kb.primaryKey - ka.primaryKey;
       }
-      if (keyB.waitMetric !== keyA.waitMetric) {
-        return keyB.waitMetric - keyA.waitMetric;
-      }
-      if (a.constraints.occupancyMinutes !== b.constraints.occupancyMinutes) {
-        return a.constraints.occupancyMinutes - b.constraints.occupancyMinutes;
+      if (kb.secondaryKey !== ka.secondaryKey) {
+        return kb.secondaryKey - ka.secondaryKey;
       }
       if (a.requestTimestamp && b.requestTimestamp && a.requestTimestamp !== b.requestTimestamp) {
         return a.requestTimestamp.localeCompare(b.requestTimestamp);
       }
+      if (a.occupancyMinutes !== b.occupancyMinutes) {
+        return a.occupancyMinutes - b.occupancyMinutes;
+      }
       return String(a.id).localeCompare(String(b.id));
     });
 
-    return enriched;
+    return list;
   }
 
   /**
-   * 5. Calculate estimated waiting times respecting runway occupancy and separation.
+   * C. Runway Sequence Feasibility
+   * Checks single-runway availability, aircraft size occupancy durations, and separation constraints.
    */
-  function calculateEstimatedWaitingTimes(rankedList, runwayState, customConfig) {
+  function checkSequenceFeasibility(orderedList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
     const isOccupied = Boolean(runwayState && runwayState.isOccupied);
-    let cumulativeDelay = isOccupied ? cfg.occupiedRunwayDelayMinutes : 0;
+    const initialDelay = isOccupied ? cfg.occupiedRunwayDelayMinutes : 0;
 
-    return rankedList.map(function (ac, index) {
-      const estimatedWaitMinutes = cumulativeDelay;
-      cumulativeDelay += ac.constraints.occupancyMinutes + cfg.separationMinutes;
+    let totalOccupancyMinutes = 0;
+    let totalSeparationMinutes = 0;
+
+    orderedList.forEach(function (ac, index) {
+      const occ = typeof ac.occupancyMinutes === "number" && ac.occupancyMinutes > 0 ? ac.occupancyMinutes : 3;
+      totalOccupancyMinutes += occ;
+      if (index < orderedList.length - 1) {
+        totalSeparationMinutes += cfg.separationMinutes;
+      }
+    });
+
+    const totalHorizonMinutes = initialDelay + totalOccupancyMinutes + totalSeparationMinutes;
+    const simulatedUtilizationPct = totalHorizonMinutes > 0
+      ? Math.round((totalOccupancyMinutes / totalHorizonMinutes) * 100)
+      : 0;
+
+    return {
+      isFeasible: true,
+      runwayAvailable: !isOccupied,
+      initialDelayMinutes: initialDelay,
+      separationMinutes: cfg.separationMinutes,
+      totalOccupancyMinutes: totalOccupancyMinutes,
+      totalHorizonMinutes: totalHorizonMinutes,
+      simulatedUtilizationPct: simulatedUtilizationPct
+    };
+  }
+
+  function buildRecommendationReason(ac, rank, estAddWait, urgency, cfg) {
+    if (ac.operation === "Landing") {
+      if (urgency.level === "critical") {
+        return ac.id + " receives rank #" + rank + " because remaining endurance (" +
+          ac.remainingEnduranceMinutes + " min) breaches the " + cfg.reserveMinutes +
+          " min simulation reserve with +" + estAddWait + " min projected wait (margin " +
+          urgency.enduranceMarginMinutes + " min).";
+      }
+      if (urgency.level === "warning") {
+        return ac.id + " placed at rank #" + rank + " as remaining endurance (" +
+          ac.remainingEnduranceMinutes + " min) leaves a +" + urgency.enduranceMarginMinutes +
+          " min margin after +" + estAddWait + " min wait.";
+      }
+      if (ac.currentWaitingMinutes >= cfg.fairnessThresholdMinutes) {
+        return ac.id + " (" + ac.size + ", " + ac.occupancyMinutes + " min occupancy) ranked #" +
+          rank + " with comfortable endurance (" + ac.remainingEnduranceMinutes +
+          " min) and " + ac.currentWaitingMinutes + " min wait fairness.";
+      }
+      return ac.id + " (" + ac.size + ", " + ac.occupancyMinutes + " min occupancy) ranked #" +
+        rank + " with +" + urgency.enduranceMarginMinutes + " min endurance margin.";
+    }
+
+    if (ac.currentWaitingMinutes >= cfg.fairnessThresholdMinutes) {
+      return ac.id + " (" + ac.size + " Takeoff, " + ac.occupancyMinutes +
+        " min occupancy) elevated to rank #" + rank + " by wait fairness (" +
+        ac.currentWaitingMinutes + " min waited).";
+    }
+    return ac.id + " (" + ac.size + " Takeoff, " + ac.occupancyMinutes +
+      " min occupancy) sequenced at rank #" + rank + " after priority arrivals.";
+  }
+
+  /**
+   * D. Waiting-Time Estimation
+   * Computes Current Waiting Time, Estimated Additional Wait, and Projected Total Wait.
+   */
+  function estimateWaitingTimes(orderedList, runwayState, customConfig) {
+    const cfg = resolveConfig(customConfig);
+    const isOccupied = Boolean(runwayState && runwayState.isOccupied);
+    let cumulativeAddWait = isOccupied ? cfg.occupiedRunwayDelayMinutes : 0;
+
+    return orderedList.map(function (ac, index) {
+      const rank = index + 1;
+      const currentWait = typeof ac.currentWaitingMinutes === "number" ? ac.currentWaitingMinutes : 0;
+      const estAddWait = cumulativeAddWait;
+      const projectedTotalWait = currentWait + estAddWait;
+      const occ = typeof ac.occupancyMinutes === "number" && ac.occupancyMinutes > 0 ? ac.occupancyMinutes : 3;
+
+      const urgency = assessAircraftUrgency(ac, estAddWait, cfg);
+      const reason = buildRecommendationReason(ac, rank, estAddWait, urgency, cfg);
+
+      cumulativeAddWait += occ + cfg.separationMinutes;
 
       return Object.assign({}, ac, {
-        recommendedRank: index + 1,
-        estimatedWaitMinutes: estimatedWaitMinutes
+        recommendedRank: rank,
+        currentWaitingMinutes: currentWait,
+        estimatedAdditionalWaitMinutes: estAddWait,
+        projectedTotalWaitMinutes: projectedTotalWait,
+        enduranceMarginMinutes: urgency.enduranceMarginMinutes,
+        urgency: urgency,
+        recommendationReason: reason
       });
     });
   }
 
   /**
-   * 6. Generate the complete recommended simulation queue.
+   * E. Operational Alert Generation
+   * Produces structured simulation warnings and critical alerts with flightId,
+   * remaining endurance, estimated additional wait, endurance margin, and reason.
    */
+  function generateOperationalAlerts(scheduledQueue, customConfig) {
+    const cfg = resolveConfig(customConfig);
+    const alerts = [];
+
+    scheduledQueue.forEach(function (ac) {
+      if (ac.operation !== "Landing") return;
+      if (ac.urgency.level === "critical") {
+        alerts.push({
+          severity: "critical",
+          flightId: ac.id,
+          title: "Critical Endurance Margin: " + ac.id,
+          reason: ac.airline + " " + ac.model + " (" + ac.size + ") has " +
+            ac.remainingEnduranceMinutes + " min remaining vs. +" +
+            ac.estimatedAdditionalWaitMinutes + " min est. add. wait and " +
+            cfg.reserveMinutes + " min reserve (margin: " + ac.enduranceMarginMinutes + " min).",
+          remainingEnduranceMinutes: ac.remainingEnduranceMinutes,
+          estimatedAdditionalWaitMinutes: ac.estimatedAdditionalWaitMinutes,
+          enduranceMarginMinutes: ac.enduranceMarginMinutes
+        });
+      } else if (ac.urgency.level === "warning") {
+        alerts.push({
+          severity: "warning",
+          flightId: ac.id,
+          title: "Low Endurance Margin Warning: " + ac.id,
+          reason: ac.airline + " " + ac.model + " (" + ac.size + ") has " +
+            ac.remainingEnduranceMinutes + " min remaining with +" +
+            ac.estimatedAdditionalWaitMinutes + " min est. add. wait (margin: +" +
+            ac.enduranceMarginMinutes + " min).",
+          remainingEnduranceMinutes: ac.remainingEnduranceMinutes,
+          estimatedAdditionalWaitMinutes: ac.estimatedAdditionalWaitMinutes,
+          enduranceMarginMinutes: ac.enduranceMarginMinutes
+        });
+      }
+    });
+
+    return alerts;
+  }
+
   function generateRecommendedQueue(aircraftList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
     const safeList = Array.isArray(aircraftList) ? aircraftList : [];
     const safeRunway = runwayState || { status: "AVAILABLE", isOccupied: false };
 
-    const ranked = rankEligibleAircraft(safeList, safeRunway, cfg);
-    const scheduled = calculateEstimatedWaitingTimes(ranked, safeRunway, cfg);
+    const ranked = rankEligibleAircraft(safeList, cfg);
+    const feasibility = checkSequenceFeasibility(ranked, safeRunway, cfg);
+    const scheduled = estimateWaitingTimes(ranked, safeRunway, cfg);
+    const generatedAlerts = generateOperationalAlerts(scheduled, cfg);
 
     return {
       isSimulatedRecommendation: true,
-      disclaimer: "Simulated Recommendation Only — Not a real-world ATC clearance",
+      disclaimer: "Simulated Advisory Only — Illustrative simulation using configured reserve (" +
+        cfg.reserveMinutes + " min) and separation (" + cfg.separationMinutes + " min) assumptions.",
       config: cfg,
       runwayState: safeRunway,
-      queue: scheduled
+      feasibility: feasibility,
+      queue: scheduled,
+      alerts: generatedAlerts
     };
   }
 
   /**
-   * 7. First Come, First Served (FCFS) baseline for simulated comparison.
+   * First Come, First Served (FCFS) Baseline
+   * Uses identical initial aircraft, occupancy durations, separation, and runway state.
    */
   function generateFcfsQueue(aircraftList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
-    const safeList = Array.isArray(aircraftList) ? aircraftList : [];
+    const safeList = (Array.isArray(aircraftList) ? aircraftList : []).map(function (ac) {
+      return Object.assign({}, ac);
+    });
     const safeRunway = runwayState || { status: "AVAILABLE", isOccupied: false };
 
-    const enriched = safeList.map(function (ac) {
-      const urgency = assessAircraftUrgency(ac, cfg);
-      const waitMinutes = calculateWaitingTime(ac);
-      const constraints = checkSimulationConstraints(ac, safeRunway, cfg);
-      return Object.assign({}, ac, {
-        urgency: urgency,
-        waitingMinutes: waitMinutes,
-        constraints: constraints
-      });
-    });
-
-    enriched.sort(function (a, b) {
+    safeList.sort(function (a, b) {
       if (a.requestTimestamp && b.requestTimestamp && a.requestTimestamp !== b.requestTimestamp) {
         return a.requestTimestamp.localeCompare(b.requestTimestamp);
       }
       return String(a.id).localeCompare(String(b.id));
     });
 
-    return calculateEstimatedWaitingTimes(enriched, safeRunway, cfg);
+    const feasibility = checkSequenceFeasibility(safeList, safeRunway, cfg);
+    const scheduled = estimateWaitingTimes(safeList, safeRunway, cfg);
+
+    return {
+      feasibility: feasibility,
+      queue: scheduled
+    };
   }
 
-  function summarizeScheduleMetrics(scheduledQueue, cfg) {
+  function summarizeScheduleMetrics(scheduledQueue, feasibility) {
     const count = scheduledQueue.length;
     if (!count) {
       return {
-        avgWaitMinutes: 0,
-        maxWaitMinutes: 0,
-        totalProjectedDelayMinutes: 0,
-        thresholdViolations: 0
+        avgCurrentWaitMinutes: 0,
+        avgEstAddWaitMinutes: 0,
+        avgProjectedTotalWaitMinutes: 0,
+        maxEstAddWaitMinutes: 0,
+        maxProjectedTotalWaitMinutes: 0,
+        cumulativeProjectedDelayMinutes: 0,
+        thresholdViolations: 0,
+        simulatedUtilizationPct: 0
       };
     }
 
-    let totalEstWait = 0;
-    let maxEstWait = 0;
+    let sumCurrent = 0;
+    let sumAdd = 0;
+    let sumTotal = 0;
+    let maxAdd = 0;
+    let maxTotal = 0;
     let violations = 0;
 
     scheduledQueue.forEach(function (ac) {
-      totalEstWait += ac.estimatedWaitMinutes;
-      if (ac.estimatedWaitMinutes > maxEstWait) {
-        maxEstWait = ac.estimatedWaitMinutes;
-      }
-      if (ac.operation === "Landing" && typeof ac.fuelMinutes === "number") {
-        const projectedRemainingFuel = ac.fuelMinutes - ac.estimatedWaitMinutes;
-        const exhaustedFuel = projectedRemainingFuel <= 0;
-        const delayedIntoCritical =
-          ac.fuelMinutes > cfg.fuelThresholds.criticalMaxMinutes &&
-          projectedRemainingFuel <= cfg.fuelThresholds.criticalMaxMinutes;
-        if (exhaustedFuel || delayedIntoCritical) {
-          violations += 1;
-        }
+      sumCurrent += ac.currentWaitingMinutes;
+      sumAdd += ac.estimatedAdditionalWaitMinutes;
+      sumTotal += ac.projectedTotalWaitMinutes;
+      if (ac.estimatedAdditionalWaitMinutes > maxAdd) maxAdd = ac.estimatedAdditionalWaitMinutes;
+      if (ac.projectedTotalWaitMinutes > maxTotal) maxTotal = ac.projectedTotalWaitMinutes;
+      if (ac.operation === "Landing" && typeof ac.enduranceMarginMinutes === "number" && ac.enduranceMarginMinutes <= 0) {
+        violations += 1;
       }
     });
 
     return {
-      avgWaitMinutes: Math.round(totalEstWait / count),
-      maxWaitMinutes: maxEstWait,
-      totalProjectedDelayMinutes: totalEstWait,
-      thresholdViolations: violations
+      avgCurrentWaitMinutes: Math.round(sumCurrent / count),
+      avgEstAddWaitMinutes: Math.round(sumAdd / count),
+      avgProjectedTotalWaitMinutes: Math.round(sumTotal / count),
+      maxEstAddWaitMinutes: maxAdd,
+      maxProjectedTotalWaitMinutes: maxTotal,
+      cumulativeProjectedDelayMinutes: sumAdd,
+      thresholdViolations: violations,
+      simulatedUtilizationPct: feasibility.simulatedUtilizationPct
     };
   }
 
-  /**
-   * 8. Compare FCFS vs. SmartRunway priority-based scheduling.
-   */
+  function buildComparisonSummary(fcfsMetrics, smartMetrics) {
+    const violationDiff = fcfsMetrics.thresholdViolations - smartMetrics.thresholdViolations;
+    const delayDiff = fcfsMetrics.cumulativeProjectedDelayMinutes - smartMetrics.cumulativeProjectedDelayMinutes;
+    const maxDiff = smartMetrics.maxProjectedTotalWaitMinutes - fcfsMetrics.maxProjectedTotalWaitMinutes;
+
+    const parts = [];
+    if (violationDiff > 0) {
+      parts.push("SmartRunway reduces simulated endurance reserve violations by " + violationDiff + " flight(s) compared to FCFS.");
+    } else if (violationDiff < 0) {
+      parts.push("FCFS shows " + Math.abs(violationDiff) + " fewer reserve violation(s) in this state.");
+    } else {
+      parts.push("Both schedules result in " + smartMetrics.thresholdViolations + " simulated reserve violation(s).");
+    }
+
+    if (delayDiff > 0) {
+      parts.push("Cumulative projected wait is " + delayDiff + " min lower under SmartRunway due to earlier smaller-occupancy slots.");
+    } else if (delayDiff < 0) {
+      parts.push("Cumulative projected wait is " + Math.abs(delayDiff) + " min higher under SmartRunway because priority arrivals precede earlier ground departures.");
+    }
+
+    if (maxDiff > 0) {
+      parts.push("Trade-off: maximum projected wait is " + maxDiff + " min higher under SmartRunway for deferred low-urgency departures.");
+    } else if (maxDiff < 0) {
+      parts.push("Maximum projected wait is " + Math.abs(maxDiff) + " min lower under SmartRunway.");
+    }
+
+    return parts.join(" ");
+  }
+
   function compareSchedules(aircraftList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
-    const fcfsQueue = generateFcfsQueue(aircraftList, runwayState, cfg);
+    const fcfsResult = generateFcfsQueue(aircraftList, runwayState, cfg);
     const smartResult = generateRecommendedQueue(aircraftList, runwayState, cfg);
+
+    const fcfsMetrics = summarizeScheduleMetrics(fcfsResult.queue, fcfsResult.feasibility);
+    const smartMetrics = summarizeScheduleMetrics(smartResult.queue, smartResult.feasibility);
 
     return {
       isSimulatedComparison: true,
-      disclaimer: "Simulated comparison only — illustrative outcomes, not real airport performance.",
-      fcfs: summarizeScheduleMetrics(fcfsQueue, cfg),
-      smartRunway: summarizeScheduleMetrics(smartResult.queue, cfg)
+      disclaimer: "Simulated comparison only using identical initial aircraft, occupancy durations, and separation assumptions.",
+      fcfs: fcfsMetrics,
+      smartRunway: smartMetrics,
+      explanation: buildComparisonSummary(fcfsMetrics, smartMetrics)
     };
   }
 
@@ -331,21 +436,13 @@
       return resolveConfig();
     },
     assessAircraftUrgency: assessAircraftUrgency,
-    calculateWaitingTime: calculateWaitingTime,
-    checkSimulationConstraints: checkSimulationConstraints,
     rankEligibleAircraft: rankEligibleAircraft,
-    calculateEstimatedWaitingTimes: calculateEstimatedWaitingTimes,
+    checkSequenceFeasibility: checkSequenceFeasibility,
+    estimateWaitingTimes: estimateWaitingTimes,
+    generateOperationalAlerts: generateOperationalAlerts,
     generateRecommendedQueue: generateRecommendedQueue,
     generateFcfsQueue: generateFcfsQueue,
-    compareSchedules: compareSchedules,
-
-    // Backward-compatible helper alias
-    classifyUrgency: function (aircraft) {
-      return assessAircraftUrgency(aircraft);
-    },
-    getBaselineQueue: function (aircraftList, runwayState) {
-      return generateRecommendedQueue(aircraftList, runwayState).queue;
-    }
+    compareSchedules: compareSchedules
   };
 
   global.SmartRunway = global.SmartRunway || {};

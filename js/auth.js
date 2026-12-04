@@ -13,8 +13,7 @@
       defaultCallsign: "TOWER-01",
       badgeClass: "badge-sky",
       defaultView: "atc-dashboard",
-      allowedViews: ["atc-dashboard", "queue", "simulator"],
-      subtitle: "Priority queue sequencing, waiting-time monitoring, and runway status."
+      allowedViews: ["atc-dashboard", "queue", "alerts", "simulator"]
     },
     manager: {
       id: "manager",
@@ -25,8 +24,7 @@
       defaultCallsign: "OPS-MGR",
       badgeClass: "badge-green",
       defaultView: "manager-dashboard",
-      allowedViews: ["manager-dashboard", "queue", "simulator"],
-      subtitle: "Overall aircraft statistics, average waiting times, and runway utilization."
+      allowedViews: ["manager-dashboard", "simulator"]
     },
     emergency: {
       id: "emergency",
@@ -37,8 +35,7 @@
       defaultCallsign: "EMERG-01",
       badgeClass: "badge-amber",
       defaultView: "emergency-dashboard",
-      allowedViews: ["emergency-dashboard", "alerts", "simulator"],
-      subtitle: "Critical aircraft watch, urgency monitoring, and emergency alert history."
+      allowedViews: ["emergency-dashboard", "alerts", "simulator"]
     }
   };
 
@@ -49,6 +46,15 @@
 
     getRoleConfig: function (roleId) {
       return ROLES[roleId] || null;
+    },
+
+    getDemoCredentials: function (roleId) {
+      const role = ROLES[roleId];
+      if (!role) return null;
+      return {
+        username: role.username,
+        password: role.password
+      };
     },
 
     canAccessView: function (roleId, viewName) {
@@ -95,7 +101,7 @@
       if (!matchedRole) {
         return {
           ok: false,
-          error: "Invalid credentials. Check your demo username and password."
+          error: "Invalid credentials. Select a demo role or check your username and password."
         };
       }
 
@@ -106,7 +112,6 @@
         roleName: matchedRole.name,
         badgeClass: matchedRole.badgeClass,
         defaultView: matchedRole.defaultView,
-        subtitle: matchedRole.subtitle,
         operatorName: matchedRole.defaultCallsign,
         loggedInAt: new Date().toISOString()
       };
@@ -114,7 +119,7 @@
       try {
         global.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       } catch (err) {
-        // Ignore storage errors in restricted environments
+        // Ignore storage errors
       }
 
       return {
