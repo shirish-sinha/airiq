@@ -26,7 +26,7 @@
       message: message,
       timestamp: formatUtcTime()
     });
-    if (AppState.activityLog.length > 20) {
+    if (AppState.activityLog.length > 25) {
       AppState.activityLog.pop();
     }
   }
@@ -57,12 +57,67 @@
     return "endurance-margin-pos";
   }
 
+  function clearContainerIds(ids) {
+    ids.forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    });
+  }
+
+  /**
+   * Ensures no unauthorized role data ever lingers in hidden DOM elements.
+   */
+  function clearAllDynamicDomForIsolation(roleId) {
+    const { Permissions } = getModules();
+
+    if (!roleId || !Permissions.hasPermission("view:atc_dashboard", roleId)) {
+      clearContainerIds([
+        "atc-next-op-card",
+        "atc-upcoming-body",
+        "atc-active-alerts",
+        "atc-activity-timeline"
+      ]);
+    }
+    if (!roleId || !Permissions.hasPermission("view:manager_dashboard", roleId)) {
+      clearContainerIds([
+        "mgr-size-chart",
+        "mgr-comp-body",
+        "mgr-comp-explanation",
+        "mgr-wait-chart"
+      ]);
+    }
+    if (!roleId || !Permissions.hasPermission("view:emergency_dashboard", roleId)) {
+      clearContainerIds([
+        "emo-critical-body",
+        "emo-warning-body",
+        "emo-endurance-list",
+        "emo-recent-alerts"
+      ]);
+    }
+    if (!roleId || !Permissions.hasPermission("view:full_queue", roleId)) {
+      clearContainerIds(["queue-table-body"]);
+    }
+    if (
+      !roleId ||
+      (!Permissions.hasPermission("view:operational_alerts", roleId) &&
+       !Permissions.hasPermission("view:emergency_alerts", roleId))
+    ) {
+      clearContainerIds(["alerts-table-body"]);
+    }
+    if (!roleId || !Permissions.hasPermission("view:fcfs_comparison", roleId)) {
+      clearContainerIds(["sim-comparison-body", "sim-comparison-explanation", "sim-comparison-chart"]);
+    }
+    if (!roleId) {
+      clearContainerIds(["completed-table-body", "dataset-selector-list", "sim-scenario-stats", "sim-event-log"]);
+    }
+  }
+
   /* ========================================================================
      Navigation & Role Guards
      ======================================================================== */
 
   function switchView(viewName) {
-    const { Auth, Alerts } = getModules();
+    const { Auth, Permissions, Alerts } = getModules();
     const session = Auth.getSession();
 
     if (!session) {
@@ -71,11 +126,11 @@
     }
 
     let targetView = viewName;
-    if (!Auth.canAccessView(session.roleId, targetView)) {
+    if (!Permissions.validateRoleAccess(targetView, session.roleId)) {
       targetView = session.defaultView;
       Alerts.showToast(
         "Access Restricted",
-        "Your role cannot access that section. Redirected to your console.",
+        "Your authority role does not have permission for that section.",
         "warning"
       );
     }
@@ -107,16 +162,74 @@
   }
 
   function updateAuthorizedNav(session) {
-    const { Auth } = getModules();
+    const { Permissions } = getModules();
     document.querySelectorAll(".nav-item[data-view]").forEach(function (btn) {
       const viewName = btn.getAttribute("data-view");
-      btn.classList.toggle("hidden", !Auth.canAccessView(session.roleId, viewName));
+      const allowed = Permissions.validateRoleAccess(viewName, session.roleId);
+      btn.classList.toggle("hidden", !allowed);
     });
+
+    const compSection = document.getElementById("sim-comparison-section");
+    if (compSection) {
+      const showComp = Permissions.hasPermission("view:fcfs_comparison", session.roleId);
+      compSection.classList.toggle("hidden", !showComp);
+      compSection.hidden = !showComp;
+    }
   }
 
   /* ========================================================================
-     Shared Queue Row Builder (11 Columns for ATC & Runway Queue)
+     Shared Builders
      ======================================================================== */
+
+  function buildUpcomingFiveRow(ac, isReordered) {
+    const tr = document.createElement("tr");
+    tr.className = "queue-row" +
+      (ac.urgency.level === "critical" ? " row-critical" : "") +
+      (isReordered ? " row-reordered" : "");
+
+    const tdRank = document.createElement("td");
+    tdRank.className = "flight-id";
+    tdRank.textContent = "#" + ac.recommendedRank;
+
+    const tdId = document.createElement("td");
+    const idSpan = document.createElement("span");
+    idSpan.className = "flight-id";
+    idSpan.textContent = ac.id;
+    tdId.appendChild(idSpan);
+
+    const tdAirline = document.createElement("td");
+    tdAirline.textContent = ac.airline;
+
+    const tdSize = document.createElement("td");
+    tdSize.textContent = ac.size + " (" + ac.occupancyMinutes + "m)";
+
+    const tdOp = document.createElement("td");
+    tdOp.textContent = ac.operation + " · " + ac.status;
+
+    const tdEnd = document.createElement("td");
+    tdEnd.className = "fuel-value";
+    tdEnd.textContent = formatEndurance(ac);
+
+    const tdCurr = document.createElement("td");
+    tdCurr.textContent = ac.currentWaitingMinutes + " min";
+
+    const tdAdd = document.createElement("td");
+    tdAdd.textContent = "+" + ac.estimatedAdditionalWaitMinutes + " min";
+
+    const tdUrg = document.createElement("td");
+    tdUrg.appendChild(createUrgencyBadge(ac.urgency));
+
+    tr.appendChild(tdRank);
+    tr.appendChild(tdId);
+    tr.appendChild(tdAirline);
+    tr.appendChild(tdSize);
+    tr.appendChild(tdOp);
+    tr.appendChild(tdEnd);
+    tr.appendChild(tdCurr);
+    tr.appendChild(tdAdd);
+    tr.appendChild(tdUrg);
+    return tr;
+  }
 
   function buildFullQueueRow(ac, isReordered) {
     const tr = document.createElement("tr");
@@ -141,7 +254,7 @@
     tdSize.textContent = ac.size + " (" + ac.occupancyMinutes + "m)";
 
     const tdOp = document.createElement("td");
-    tdOp.textContent = ac.operation;
+    tdOp.textContent = ac.operation + " · " + ac.status;
 
     const tdEnd = document.createElement("td");
     tdEnd.className = "fuel-value";
@@ -248,53 +361,46 @@
   }
 
   /* ========================================================================
-     Page 2: ATC Operations Dashboard
+     ATC Operations Dashboard (Receives ATC-Sanitized Data Only)
      ======================================================================== */
 
-  function renderAtcDashboard(scheduleResult, alerts, reorderedMap) {
-    const queue = scheduleResult.queue;
-    const runwayStatus = scheduleResult.runwayState.status;
-    const airborne = queue.filter(function (ac) { return ac.operation === "Landing"; });
-    const ground = queue.filter(function (ac) { return ac.operation === "Takeoff"; });
-    const critical = queue.filter(function (ac) { return ac.urgency.level === "critical"; });
+  function renderAtcDashboard(atcData, reorderedMap) {
+    const kpis = atcData.kpis;
 
-    const lowestAc = airborne
-      .slice()
-      .sort(function (a, b) { return a.remainingEnduranceMinutes - b.remainingEnduranceMinutes; })[0] || null;
-
-    document.getElementById("atc-kpi-total").textContent = String(queue.length);
-    document.getElementById("atc-kpi-landing").textContent = String(airborne.length);
-    document.getElementById("atc-kpi-takeoff").textContent = String(ground.length);
-    document.getElementById("atc-kpi-critical").textContent = String(critical.length);
-    document.getElementById("atc-kpi-fuel-id").textContent = lowestAc
-      ? "Lowest: " + lowestAc.id + " (" + lowestAc.remainingEnduranceMinutes + " min)"
-      : "No airborne flights";
+    document.getElementById("atc-kpi-total").textContent = String(kpis.activeCount);
+    document.getElementById("atc-kpi-landing").textContent = String(kpis.landingCount);
+    document.getElementById("atc-kpi-takeoff").textContent = String(kpis.takeoffCount);
+    document.getElementById("atc-kpi-critical").textContent = String(kpis.criticalCount);
+    document.getElementById("atc-kpi-completed").textContent = String(kpis.completedCount);
+    document.getElementById("atc-kpi-fuel-id").textContent = kpis.lowestEnduranceFlightId
+      ? "Lowest: " + kpis.lowestEnduranceFlightId + " (" + kpis.lowestEnduranceMinutes + " min)"
+      : "No active airborne arrivals";
 
     const runwayPill = document.getElementById("atc-runway-pill");
     if (runwayPill) {
-      runwayPill.textContent = "RUNWAY: " + runwayStatus;
-      runwayPill.className = "status-pill " + (runwayStatus === "OCCUPIED" ? "status-pill-amber" : "status-pill-green");
+      runwayPill.textContent = "RUNWAY: " + atcData.runwayStatus;
+      runwayPill.className = "status-pill " + (atcData.runwayStatus === "OCCUPIED" ? "status-pill-amber" : "status-pill-green");
     }
 
     const sepNote = document.getElementById("atc-separation-note");
     if (sepNote) {
-      sepNote.textContent = "SEP: " + scheduleResult.config.separationMinutes + " MIN · RESERVE: " +
-        scheduleResult.config.reserveMinutes + " MIN";
+      sepNote.textContent = "SEP: " + atcData.separationMinutes + " MIN · SHOWING " +
+        atcData.upcomingFive.length + " OF " + kpis.activeCount;
     }
 
     // Recommended Next Operation
     const nextCard = document.getElementById("atc-next-op-card");
     if (nextCard) {
       nextCard.innerHTML = "";
-      const nextAc = queue[0];
+      const nextAc = atcData.nextOperation;
       if (!nextAc) {
-        nextCard.textContent = "No aircraft in active queue.";
+        nextCard.textContent = "No aircraft currently waiting for runway access.";
       } else {
         const topDiv = document.createElement("div");
         topDiv.className = "next-op-top";
         const flightEl = document.createElement("span");
         flightEl.className = "next-op-flight";
-        flightEl.textContent = nextAc.id + " · " + nextAc.operation;
+        flightEl.textContent = nextAc.id + " · " + nextAc.operation + " (" + nextAc.status + ")";
         topDiv.appendChild(flightEl);
         topDiv.appendChild(createUrgencyBadge(nextAc.urgency));
 
@@ -323,24 +429,33 @@
       }
     }
 
-    // Complete Priority Queue
-    const seqBody = document.getElementById("atc-sequence-body");
-    if (seqBody) {
-      seqBody.innerHTML = "";
-      queue.forEach(function (ac) {
-        seqBody.appendChild(buildFullQueueRow(ac, Boolean(reorderedMap[ac.id])));
-      });
+    // Upcoming 5 Flights Table
+    const upcomingBody = document.getElementById("atc-upcoming-body");
+    if (upcomingBody) {
+      upcomingBody.innerHTML = "";
+      if (!atcData.upcomingFive.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 9;
+        td.textContent = "No aircraft currently waiting for runway access.";
+        tr.appendChild(td);
+        upcomingBody.appendChild(tr);
+      } else {
+        atcData.upcomingFive.forEach(function (ac) {
+          upcomingBody.appendChild(buildUpcomingFiveRow(ac, Boolean(reorderedMap[ac.id])));
+        });
+      }
     }
 
-    // Compact Active Alerts (Critical & Warning preview only)
+    // Compact Active Alerts
     const atcAlerts = document.getElementById("atc-active-alerts");
     if (atcAlerts) {
       atcAlerts.innerHTML = "";
-      const urgentAlerts = alerts.filter(function (a) { return a.severity !== "info"; }).slice(0, 3);
+      const urgentAlerts = atcData.operationalAlerts.filter(function (a) { return a.severity !== "info"; }).slice(0, 3);
       if (!urgentAlerts.length) {
         const li = document.createElement("li");
         li.className = "alert-item";
-        li.textContent = "No active critical or warning alerts.";
+        li.textContent = "No active critical or warning operational alerts.";
         atcAlerts.appendChild(li);
       } else {
         urgentAlerts.forEach(function (item) {
@@ -353,67 +468,57 @@
   }
 
   /* ========================================================================
-     Page 3: Operations Analytics (Manager — Aggregate Metrics Only)
+     Operations Analytics (Receives Manager-Sanitized Aggregate Data Only)
      ======================================================================== */
 
-  function renderManagerDashboard(scheduleResult, comparison, datasetMeta) {
-    const queue = scheduleResult.queue;
-    const count = queue.length;
-    const airborne = queue.filter(function (ac) { return ac.operation === "Landing"; });
-    const ground = queue.filter(function (ac) { return ac.operation === "Takeoff"; });
-    const criticalCount = queue.filter(function (ac) { return ac.urgency.level === "critical"; }).length;
-    const warningCount = queue.filter(function (ac) { return ac.urgency.level === "warning"; }).length;
-
-    const smart = comparison.smartRunway;
+  function renderManagerDashboard(mgrData) {
+    const kpis = mgrData.kpis;
+    const comparison = mgrData.comparison;
     const fcfs = comparison.fcfs;
+    const smart = comparison.smartRunway;
 
-    document.getElementById("mgr-kpi-total").textContent = String(count);
+    document.getElementById("mgr-kpi-total").textContent = kpis.activeCount + " / " + kpis.completedCount;
     document.getElementById("mgr-kpi-split").textContent =
-      airborne.length + " Landing · " + ground.length + " Takeoff";
-    document.getElementById("mgr-kpi-avg-current").textContent = smart.avgCurrentWaitMinutes + " min";
+      kpis.landingCount + " Landing · " + kpis.takeoffCount + " Takeoff (Active)";
+    document.getElementById("mgr-kpi-avg-current").textContent = kpis.avgCurrentWaitMinutes + " min";
     document.getElementById("mgr-kpi-avg-add").textContent =
-      "Avg. est. additional: +" + smart.avgEstAddWaitMinutes + " min";
-    document.getElementById("mgr-kpi-max-total").textContent = smart.maxProjectedTotalWaitMinutes + " min";
+      "Active est. add.: +" + kpis.avgEstAddWaitMinutes + "m · Completed avg.: " + kpis.avgCompletedWaitMinutes + "m";
+    document.getElementById("mgr-kpi-max-total").textContent = kpis.maxProjectedTotalWaitMinutes + " min";
     document.getElementById("mgr-kpi-avg-total").textContent =
-      "Avg. projected total: " + smart.avgProjectedTotalWaitMinutes + " min";
-    document.getElementById("mgr-kpi-utilization").textContent = smart.simulatedUtilizationPct + "%";
+      "Active avg. projected total: " + kpis.avgProjectedTotalWaitMinutes + " min";
+    document.getElementById("mgr-kpi-utilization").textContent = kpis.simulatedUtilizationPct + "%";
     document.getElementById("mgr-kpi-availability").textContent =
-      "Runway Availability: " + scheduleResult.runwayState.status;
+      "Runway Availability: " + mgrData.runwayStatus;
 
-    document.getElementById("mgr-dataset-pill").textContent = datasetMeta.id.toUpperCase();
+    document.getElementById("mgr-dataset-pill").textContent = mgrData.datasetMeta.id.toUpperCase();
 
-    const landingPct = count ? Math.round((airborne.length / count) * 100) : 0;
-    const takeoffPct = count ? 100 - landingPct : 0;
+    const landingPct = kpis.activeCount ? Math.round((kpis.landingCount / kpis.activeCount) * 100) : 0;
+    const takeoffPct = kpis.activeCount ? 100 - landingPct : 0;
 
-    document.getElementById("mgr-bar-land-val").textContent = landingPct + "% (" + airborne.length + ")";
+    document.getElementById("mgr-bar-land-val").textContent = landingPct + "% (" + kpis.landingCount + ")";
     document.getElementById("mgr-bar-land-fill").style.width = landingPct + "%";
-    document.getElementById("mgr-bar-takeoff-val").textContent = takeoffPct + "% (" + ground.length + ")";
+    document.getElementById("mgr-bar-takeoff-val").textContent = takeoffPct + "% (" + kpis.takeoffCount + ")";
     document.getElementById("mgr-bar-takeoff-fill").style.width = takeoffPct + "%";
 
-    // Size Distribution (showing occupancy impact)
     const sizeChart = document.getElementById("mgr-size-chart");
     if (sizeChart) {
       sizeChart.innerHTML = "";
-      [
-        { name: "Small", occ: 2, cls: "fill-green" },
-        { name: "Medium", occ: 3, cls: "fill-sky" },
-        { name: "Large", occ: 4, cls: "fill-amber" }
-      ].forEach(function (cfgSize) {
-        const sizeCount = queue.filter(function (ac) { return ac.size === cfgSize.name; }).length;
-        const pct = count ? Math.round((sizeCount / count) * 100) : 0;
+      mgrData.sizeDistribution.forEach(function (entry) {
+        const pct = kpis.activeCount ? Math.round((entry.count / kpis.activeCount) * 100) : 0;
+        const fillCls = entry.size === "Large" ? "fill-amber" : entry.size === "Medium" ? "fill-sky" : "fill-green";
 
         const grp = document.createElement("div");
         grp.className = "metric-bar-group";
         const lbl = document.createElement("div");
         lbl.className = "metric-bar-label";
         lbl.innerHTML = "<span></span><strong></strong>";
-        lbl.querySelector("span").textContent = cfgSize.name + " (" + cfgSize.occ + " min occupancy)";
-        lbl.querySelector("strong").textContent = sizeCount + " (" + pct + "%)";
+        lbl.querySelector("span").textContent = entry.size + " (" + entry.occupancyMinutes + " min occupancy)";
+        lbl.querySelector("strong").textContent = entry.count + " (" + pct + "%)";
 
         const track = document.createElement("div");
         track.className = "metric-bar-track";
         const fill = document.createElement("div");
-        fill.className = "metric-bar-fill " + cfgSize.cls;
+        fill.className = "metric-bar-fill " + fillCls;
         fill.style.width = pct + "%";
         track.appendChild(fill);
 
@@ -423,7 +528,6 @@
       });
     }
 
-    // Manager Comparison Table (FCFS vs SmartRunway)
     const compBody = document.getElementById("mgr-comp-body");
     if (compBody) {
       compBody.innerHTML = "";
@@ -454,36 +558,39 @@
       compExp.textContent = comparison.explanation;
     }
 
-    // Aggregate Urgency Count Pill (no individual aircraft endurance exposed)
     const urgPill = document.getElementById("mgr-urgency-summary");
     if (urgPill) {
-      urgPill.textContent = criticalCount + " CRITICAL · " + warningCount + " WARNING";
+      urgPill.textContent = mgrData.urgencyDistribution.critical + " CRITICAL · " +
+        mgrData.urgencyDistribution.warning + " WARNING";
     }
 
-    // Projected Sequence Wait Chart across ALL aircraft in active dataset (slot-based, no endurance exposed)
     const waitChart = document.getElementById("mgr-wait-chart");
     if (waitChart) {
       waitChart.innerHTML = "";
+      if (!mgrData.slotDelays.length) {
+        waitChart.textContent = "All flights in this scenario have completed runway operations.";
+        return;
+      }
+
       const barsWrap = document.createElement("div");
       barsWrap.className = "chart-bars";
       const labelsWrap = document.createElement("div");
       labelsWrap.className = "chart-labels-row";
+      const peak = Math.max(1, kpis.maxProjectedTotalWaitMinutes);
 
-      const peak = Math.max(1, smart.maxProjectedTotalWaitMinutes);
-
-      queue.forEach(function (ac) {
+      mgrData.slotDelays.forEach(function (slot) {
         const col = document.createElement("div");
         col.className = "chart-bar-col";
         const val = document.createElement("span");
         val.className = "chart-bar-val";
-        val.textContent = ac.projectedTotalWaitMinutes + "m";
+        val.textContent = slot.projectedTotalWaitMinutes + "m";
 
         const rect = document.createElement("div");
-        const barColor = ac.size === "Large" ? " bar-amber" : ac.size === "Small" ? " bar-green" : "";
+        const barColor = slot.size === "Large" ? " bar-amber" : slot.size === "Small" ? " bar-green" : "";
         rect.className = "chart-bar-rect" + barColor;
-        rect.style.height = Math.max(8, Math.round((ac.projectedTotalWaitMinutes / peak) * 100)) + "%";
-        rect.title = "Slot #" + ac.recommendedRank + " (" + ac.size + " " + ac.operation + "): " +
-          ac.currentWaitingMinutes + "m current + " + ac.estimatedAdditionalWaitMinutes + "m est. add.";
+        rect.style.height = Math.max(8, Math.round((slot.projectedTotalWaitMinutes / peak) * 100)) + "%";
+        rect.title = "Slot #" + slot.rank + " (" + slot.size + " " + slot.operation + "): " +
+          slot.currentWaitingMinutes + "m current + " + slot.estimatedAdditionalWaitMinutes + "m est. add.";
 
         col.appendChild(val);
         col.appendChild(rect);
@@ -491,7 +598,7 @@
 
         const lbl = document.createElement("div");
         lbl.className = "chart-label-cell";
-        lbl.textContent = "#" + ac.recommendedRank;
+        lbl.textContent = "#" + slot.rank;
         labelsWrap.appendChild(lbl);
       });
 
@@ -501,7 +608,7 @@
   }
 
   /* ========================================================================
-     Page 4: Emergency Operations Watch
+     Emergency Operations Watch (Receives Emergency-Sanitized Data Only)
      ======================================================================== */
 
   function populateEmergencyTable(tbody, list, emptyMsg) {
@@ -530,7 +637,7 @@
       idEl.textContent = ac.id;
       const subEl = document.createElement("span");
       subEl.className = "aircraft-type";
-      subEl.textContent = ac.airline + " · " + ac.model;
+      subEl.textContent = ac.airline + " · " + ac.status;
       meta.appendChild(idEl);
       meta.appendChild(subEl);
       tdFlight.appendChild(meta);
@@ -558,110 +665,117 @@
     });
   }
 
-  function renderEmergencyDashboard(scheduleResult, alerts) {
-    const queue = scheduleResult.queue;
-    const criticalList = queue.filter(function (ac) { return ac.urgency.level === "critical"; });
-    const warningList = queue.filter(function (ac) { return ac.urgency.level === "warning"; });
-    const airborne = queue
-      .filter(function (ac) { return ac.operation === "Landing" && typeof ac.remainingEnduranceMinutes === "number"; })
-      .sort(function (a, b) { return a.enduranceMarginMinutes - b.enduranceMarginMinutes; });
+  function renderEmergencyDashboard(emoData) {
+    const kpis = emoData.kpis;
 
-    const mostUrgent = airborne[0] || null;
-    const urgentAlerts = alerts.filter(function (a) { return a.severity !== "info"; });
+    document.getElementById("emo-kpi-critical").textContent = String(kpis.criticalCount);
+    document.getElementById("emo-kpi-warning").textContent = String(kpis.warningCount);
+    document.getElementById("emo-kpi-alerts").textContent = String(kpis.activeUrgentAlertCount);
 
-    document.getElementById("emo-kpi-critical").textContent = String(criticalList.length);
-    document.getElementById("emo-kpi-warning").textContent = String(warningList.length);
-    document.getElementById("emo-kpi-alerts").textContent = String(urgentAlerts.length);
-
-    if (mostUrgent) {
-      document.getElementById("emo-kpi-lowest").textContent = formatMargin(mostUrgent.enduranceMarginMinutes);
+    if (kpis.mostUrgent) {
+      document.getElementById("emo-kpi-lowest").textContent = formatMargin(kpis.mostUrgent.enduranceMarginMinutes);
       document.getElementById("emo-kpi-lowest-id").textContent =
-        mostUrgent.id + " (" + mostUrgent.remainingEnduranceMinutes + "m rem)";
+        kpis.mostUrgent.id + " (" + kpis.mostUrgent.remainingEnduranceMinutes + "m rem)";
     } else {
       document.getElementById("emo-kpi-lowest").textContent = "-- min";
-      document.getElementById("emo-kpi-lowest-id").textContent = "No airborne arrivals";
+      document.getElementById("emo-kpi-lowest-id").textContent = "No active airborne arrivals";
     }
 
     populateEmergencyTable(
       document.getElementById("emo-critical-body"),
-      criticalList,
-      "No critical aircraft in current scenario."
+      emoData.criticalAircraft,
+      "No critical landing aircraft currently active."
     );
     populateEmergencyTable(
       document.getElementById("emo-warning-body"),
-      warningList,
-      "No warning aircraft in current scenario."
+      emoData.warningAircraft,
+      "No warning landing aircraft currently active."
     );
 
-    // Endurance vs. Projected Wait Visualization
     const endList = document.getElementById("emo-endurance-list");
     if (endList) {
       endList.innerHTML = "";
-      airborne.forEach(function (ac) {
-        const pct = Math.min(100, Math.round((ac.remainingEnduranceMinutes / 65) * 100));
-        const grp = document.createElement("div");
-        grp.className = "endurance-item";
+      if (!emoData.airborneEnduranceList.length) {
+        endList.textContent = "No active airborne landing aircraft.";
+      } else {
+        emoData.airborneEnduranceList.forEach(function (ac) {
+          const pct = Math.min(100, Math.round((ac.remainingEnduranceMinutes / 65) * 100));
+          const grp = document.createElement("div");
+          grp.className = "endurance-item";
 
-        const head = document.createElement("div");
-        head.className = "endurance-item-head";
-        head.innerHTML = "<span class='flight-id'></span><strong class='" + marginClass(ac.enduranceMarginMinutes) + "'></strong>";
-        head.querySelector("span").textContent = ac.id + " · " + ac.airline;
-        head.querySelector("strong").textContent = "Margin: " + formatMargin(ac.enduranceMarginMinutes);
+          const head = document.createElement("div");
+          head.className = "endurance-item-head";
+          head.innerHTML = "<span class='flight-id'></span><strong class='" + marginClass(ac.enduranceMarginMinutes) + "'></strong>";
+          head.querySelector("span").textContent = ac.id + " · " + ac.airline;
+          head.querySelector("strong").textContent = "Margin: " + formatMargin(ac.enduranceMarginMinutes);
 
-        const sub = document.createElement("div");
-        sub.className = "endurance-meta-row";
-        sub.innerHTML = "<span></span><span></span>";
-        sub.children[0].textContent = "Remaining: " + ac.remainingEnduranceMinutes + " min";
-        sub.children[1].textContent = "Est. Add. Wait: +" + ac.estimatedAdditionalWaitMinutes + " min";
+          const sub = document.createElement("div");
+          sub.className = "endurance-meta-row";
+          sub.innerHTML = "<span></span><span></span>";
+          sub.children[0].textContent = "Remaining: " + ac.remainingEnduranceMinutes + " min";
+          sub.children[1].textContent = "Est. Add. Wait: +" + ac.estimatedAdditionalWaitMinutes + " min";
 
-        const track = document.createElement("div");
-        track.className = "metric-bar-track";
-        const fill = document.createElement("div");
-        fill.className = "metric-bar-fill " +
-          (ac.urgency.level === "critical" ? "bar-red" : ac.urgency.level === "warning" ? "fill-amber" : "fill-green");
-        fill.style.width = pct + "%";
-        track.appendChild(fill);
+          const track = document.createElement("div");
+          track.className = "metric-bar-track";
+          const fill = document.createElement("div");
+          fill.className = "metric-bar-fill " +
+            (ac.urgency.level === "critical" ? "bar-red" : ac.urgency.level === "warning" ? "fill-amber" : "fill-green");
+          fill.style.width = pct + "%";
+          track.appendChild(fill);
 
-        grp.appendChild(head);
-        grp.appendChild(sub);
-        grp.appendChild(track);
-        endList.appendChild(grp);
-      });
+          grp.appendChild(head);
+          grp.appendChild(sub);
+          grp.appendChild(track);
+          endList.appendChild(grp);
+        });
+      }
     }
 
     const recentList = document.getElementById("emo-recent-alerts");
     if (recentList) {
       recentList.innerHTML = "";
-      if (!urgentAlerts.length) {
+      const urgentOnly = emoData.emergencyAlerts.filter(function (a) { return a.severity !== "info"; });
+      if (!urgentOnly.length) {
         const li = document.createElement("li");
         li.className = "alert-item";
-        li.textContent = "No critical or warning alerts in current scenario.";
+        li.textContent = "No active critical or warning alerts.";
         recentList.appendChild(li);
       } else {
-        urgentAlerts.slice(0, 5).forEach(function (item) {
+        urgentOnly.slice(0, 5).forEach(function (item) {
           recentList.appendChild(buildCompactAlertItem(item));
         });
       }
     }
+
+    const completedSummary = document.getElementById("emo-completed-summary");
+    if (completedSummary) {
+      completedSummary.textContent = "Completed urgent landings: " + kpis.completedEmergencyCount;
+    }
   }
 
   /* ========================================================================
-     Page 5: Runway Queue (Search, Filters, Sorting)
+     Full Runway Queue, Alerts, and Completed Operations Views
      ======================================================================== */
 
-  function renderQueueTable(queue, reorderedMap) {
+  function renderQueueTable(fullActiveQueue, reorderedMap) {
     const tbody = document.getElementById("queue-table-body");
     if (!tbody) return;
     tbody.innerHTML = "";
 
+    if (!fullActiveQueue.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 11;
+      td.textContent = "No aircraft currently waiting for runway access.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
     const term = AppState.queueSearch.trim().toLowerCase();
-    let list = queue.filter(function (ac) {
-      if (AppState.queueOpFilter !== "all" && ac.operation !== AppState.queueOpFilter) {
-        return false;
-      }
-      if (AppState.queueUrgencyFilter !== "all" && ac.urgency.level !== AppState.queueUrgencyFilter) {
-        return false;
-      }
+    let list = fullActiveQueue.filter(function (ac) {
+      if (AppState.queueOpFilter !== "all" && ac.operation !== AppState.queueOpFilter) return false;
+      if (AppState.queueUrgencyFilter !== "all" && ac.urgency.level !== AppState.queueUrgencyFilter) return false;
       if (term) {
         const matchId = ac.id.toLowerCase().indexOf(term) !== -1;
         const matchAirline = ac.airline.toLowerCase().indexOf(term) !== -1;
@@ -671,13 +785,9 @@
     });
 
     if (AppState.queueSortBy === "currentWait") {
-      list = list.slice().sort(function (a, b) {
-        return b.currentWaitingMinutes - a.currentWaitingMinutes;
-      });
+      list = list.slice().sort(function (a, b) { return b.currentWaitingMinutes - a.currentWaitingMinutes; });
     } else if (AppState.queueSortBy === "projectedWait") {
-      list = list.slice().sort(function (a, b) {
-        return b.projectedTotalWaitMinutes - a.projectedTotalWaitMinutes;
-      });
+      list = list.slice().sort(function (a, b) { return b.projectedTotalWaitMinutes - a.projectedTotalWaitMinutes; });
     } else if (AppState.queueSortBy === "endurance") {
       list = list.slice().sort(function (a, b) {
         const ea = typeof a.remainingEnduranceMinutes === "number" ? a.remainingEnduranceMinutes : 9999;
@@ -701,17 +811,15 @@
     });
   }
 
-  /* ========================================================================
-     Page 6: Alerts & Advisories (Full History & Acknowledgement)
-     ======================================================================== */
-
-  function renderAlertsTable() {
+  function renderAlertsTable(roleAlerts) {
     const { Alerts } = getModules();
     const tbody = document.getElementById("alerts-table-body");
     const countEl = document.getElementById("nav-alert-count");
 
-    const allAlerts = Alerts.getAlerts("all");
-    const filtered = Alerts.getAlerts(AppState.alertFilter);
+    const allAlerts = roleAlerts || [];
+    const filtered = AppState.alertFilter === "all"
+      ? allAlerts
+      : allAlerts.filter(function (a) { return a.severity === AppState.alertFilter; });
 
     if (countEl) {
       const activeCritical = allAlerts.filter(function (a) {
@@ -773,7 +881,7 @@
       ackBtn.textContent = item.acknowledged ? "Acknowledged" : "Acknowledge";
       ackBtn.addEventListener("click", function () {
         Alerts.toggleAcknowledge(item.id);
-        renderAlertsTable();
+        refreshDashboard();
       });
       tdAck.appendChild(ackBtn);
 
@@ -787,8 +895,80 @@
     });
   }
 
+  function renderCompletedTable(completedFlights, roleId) {
+    const tbody = document.getElementById("completed-table-body");
+    const subtitle = document.getElementById("completed-subtitle");
+    if (subtitle) {
+      subtitle.textContent = roleId === "manager"
+        ? "Aggregate-safe historical records of completed operations (individual endurance excluded)."
+        : roleId === "emergency"
+          ? "Completed landing operations that carried urgent or warning endurance status."
+          : "Completed landings (LANDED) and departures (TAKEN_OFF) removed from active scheduling.";
+    }
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    if (!completedFlights || !completedFlights.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 9;
+      td.textContent = "No completed runway operations yet in this scenario.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    completedFlights.forEach(function (c) {
+      const tr = document.createElement("tr");
+
+      const tdId = document.createElement("td");
+      tdId.className = "flight-id";
+      tdId.textContent = c.id;
+
+      const tdAirline = document.createElement("td");
+      tdAirline.textContent = c.airline;
+
+      const tdSize = document.createElement("td");
+      tdSize.textContent = c.size;
+
+      const tdOp = document.createElement("td");
+      tdOp.textContent = c.operation;
+
+      const tdStatus = document.createElement("td");
+      const statusPill = document.createElement("span");
+      statusPill.className = "urgency-badge urgency-normal";
+      statusPill.textContent = c.status;
+      tdStatus.appendChild(statusPill);
+
+      const tdReq = document.createElement("td");
+      tdReq.className = "alert-time";
+      tdReq.textContent = c.requestTimestamp;
+
+      const tdComp = document.createElement("td");
+      tdComp.className = "alert-time";
+      tdComp.textContent = c.completionTimestamp;
+
+      const tdWait = document.createElement("td");
+      tdWait.textContent = c.totalWaitingMinutes + " min";
+
+      const tdOcc = document.createElement("td");
+      tdOcc.textContent = c.occupancyMinutes + " min";
+
+      tr.appendChild(tdId);
+      tr.appendChild(tdAirline);
+      tr.appendChild(tdSize);
+      tr.appendChild(tdOp);
+      tr.appendChild(tdStatus);
+      tr.appendChild(tdReq);
+      tr.appendChild(tdComp);
+      tr.appendChild(tdWait);
+      tr.appendChild(tdOcc);
+      tbody.appendChild(tr);
+    });
+  }
+
   /* ========================================================================
-     Page 7: What-If Simulator & FCFS Comparison
+     What-If Simulator Section
      ======================================================================== */
 
   function renderDatasetSelector() {
@@ -829,7 +1009,7 @@
           Simulator.reset();
           Alerts.resetAll();
           AppState.previousRanks = {};
-          const freshRes = Scheduler.generateRecommendedQueue(Aircraft.getAircraftList(), {
+          const freshRes = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
             status: Aircraft.getRunwayStatus(),
             isOccupied: false
           });
@@ -844,8 +1024,8 @@
     });
   }
 
-  function renderSimulatorSection(scheduleResult, comparison) {
-    const { Simulator, Aircraft } = getModules();
+  function renderSimulatorSection(roleData, rawScheduleResult) {
+    const { Simulator, Aircraft, Permissions } = getModules();
     const simStatus = Simulator.getStatus();
     const speed = Simulator.getSpeed();
     const runwayOccupied = Aircraft.getRunwayStatus() === "OCCUPIED";
@@ -865,6 +1045,7 @@
     const startBtn = document.getElementById("sim-start-btn");
     const pauseBtn = document.getElementById("sim-pause-btn");
     const resumeBtn = document.getElementById("sim-resume-btn");
+    const completeNextBtn = document.getElementById("sim-complete-next-btn");
     const runwayBtn = document.getElementById("sim-runway-toggle-btn");
 
     if (badge) {
@@ -885,6 +1066,10 @@
       resumeBtn.classList.toggle("hidden", simStatus !== "paused");
     }
 
+    if (completeNextBtn) {
+      completeNextBtn.disabled = rawScheduleResult.queue.length === 0;
+    }
+
     document.querySelectorAll(".sim-speed-btn").forEach(function (btn) {
       btn.classList.toggle("active", Number(btn.getAttribute("data-speed")) === speed);
     });
@@ -893,17 +1078,16 @@
       runwayBtn.textContent = runwayOccupied ? "Set Runway Available" : "Set Runway Occupied";
     }
 
-    // Current Scenario Mini Stats
+    // Scenario Mini Stats (using role-safe counts)
     const statsEl = document.getElementById("sim-scenario-stats");
     if (statsEl) {
-      const q = scheduleResult.queue;
-      const crit = q.filter(function (ac) { return ac.urgency.level === "critical"; }).length;
-      const warn = q.filter(function (ac) { return ac.urgency.level === "warning"; }).length;
+      const activeCount = rawScheduleResult.queue.length;
+      const completedCount = Aircraft.getCompletedAircraftList().length;
       statsEl.innerHTML = "";
       [
-        { label: "Aircraft Count", value: String(q.length) },
-        { label: "Critical / Warning", value: crit + " / " + warn },
-        { label: "Sim. Horizon", value: scheduleResult.feasibility.totalHorizonMinutes + " min" }
+        { label: "Active Queue", value: String(activeCount) },
+        { label: "Completed Ops", value: String(completedCount) },
+        { label: "Total Scenario", value: String(activeCount + completedCount) }
       ].forEach(function (item) {
         const wrap = document.createElement("div");
         wrap.className = "sim-stat-chip";
@@ -917,117 +1101,120 @@
       });
     }
 
-    // FCFS vs SmartRunway Comparison Table & Chart
-    const tbody = document.getElementById("sim-comparison-body");
-    if (tbody) {
-      tbody.innerHTML = "";
-      [
-        {
-          label: "Average Est. Additional Wait",
-          fcfs: comparison.fcfs.avgEstAddWaitMinutes + " min",
-          smart: comparison.smartRunway.avgEstAddWaitMinutes + " min"
-        },
-        {
-          label: "Average Projected Total Wait",
-          fcfs: comparison.fcfs.avgProjectedTotalWaitMinutes + " min",
-          smart: comparison.smartRunway.avgProjectedTotalWaitMinutes + " min"
-        },
-        {
-          label: "Maximum Projected Total Wait",
-          fcfs: comparison.fcfs.maxProjectedTotalWaitMinutes + " min",
-          smart: comparison.smartRunway.maxProjectedTotalWaitMinutes + " min"
-        },
-        {
-          label: "Cumulative Projected Delay",
-          fcfs: comparison.fcfs.cumulativeProjectedDelayMinutes + " min",
-          smart: comparison.smartRunway.cumulativeProjectedDelayMinutes + " min"
-        },
-        {
-          label: "Sim. Reserve Violations (Margin ≤ 0)",
-          fcfs: String(comparison.fcfs.thresholdViolations),
-          smart: String(comparison.smartRunway.thresholdViolations)
-        }
-      ].forEach(function (r) {
-        const tr = document.createElement("tr");
-        const tdL = document.createElement("td");
-        tdL.textContent = r.label;
-        const tdA = document.createElement("td");
-        tdA.className = "fuel-value";
-        tdA.textContent = r.fcfs;
-        const tdB = document.createElement("td");
-        tdB.className = "fuel-value";
-        tdB.textContent = r.smart;
-        tr.appendChild(tdL);
-        tr.appendChild(tdA);
-        tr.appendChild(tdB);
-        tbody.appendChild(tr);
-      });
-    }
+    // FCFS vs SmartRunway Comparison — ONLY populated if role has view:fcfs_comparison
+    if (Permissions.hasPermission("view:fcfs_comparison", roleData.roleId) && roleData.comparison) {
+      const comparison = roleData.comparison;
+      const tbody = document.getElementById("sim-comparison-body");
+      if (tbody) {
+        tbody.innerHTML = "";
+        [
+          {
+            label: "Average Est. Additional Wait",
+            fcfs: comparison.fcfs.avgEstAddWaitMinutes + " min",
+            smart: comparison.smartRunway.avgEstAddWaitMinutes + " min"
+          },
+          {
+            label: "Average Projected Total Wait",
+            fcfs: comparison.fcfs.avgProjectedTotalWaitMinutes + " min",
+            smart: comparison.smartRunway.avgProjectedTotalWaitMinutes + " min"
+          },
+          {
+            label: "Maximum Projected Total Wait",
+            fcfs: comparison.fcfs.maxProjectedTotalWaitMinutes + " min",
+            smart: comparison.smartRunway.maxProjectedTotalWaitMinutes + " min"
+          },
+          {
+            label: "Cumulative Projected Delay",
+            fcfs: comparison.fcfs.cumulativeProjectedDelayMinutes + " min",
+            smart: comparison.smartRunway.cumulativeProjectedDelayMinutes + " min"
+          },
+          {
+            label: "Sim. Reserve Violations (Margin ≤ 0)",
+            fcfs: String(comparison.fcfs.thresholdViolations),
+            smart: String(comparison.smartRunway.thresholdViolations)
+          }
+        ].forEach(function (r) {
+          const tr = document.createElement("tr");
+          const tdL = document.createElement("td");
+          tdL.textContent = r.label;
+          const tdA = document.createElement("td");
+          tdA.className = "fuel-value";
+          tdA.textContent = r.fcfs;
+          const tdB = document.createElement("td");
+          tdB.className = "fuel-value";
+          tdB.textContent = r.smart;
+          tr.appendChild(tdL);
+          tr.appendChild(tdA);
+          tr.appendChild(tdB);
+          tbody.appendChild(tr);
+        });
+      }
 
-    const compExp = document.getElementById("sim-comparison-explanation");
-    if (compExp) {
-      compExp.textContent = comparison.explanation;
-    }
+      const compExp = document.getElementById("sim-comparison-explanation");
+      if (compExp) {
+        compExp.textContent = comparison.explanation;
+      }
 
-    const chartEl = document.getElementById("sim-comparison-chart");
-    if (chartEl) {
-      chartEl.innerHTML = "";
-      [
-        {
-          label: "Avg. Projected Total Wait",
-          a: comparison.fcfs.avgProjectedTotalWaitMinutes,
-          b: comparison.smartRunway.avgProjectedTotalWaitMinutes,
-          unit: " min"
-        },
-        {
-          label: "Max Projected Total Wait",
-          a: comparison.fcfs.maxProjectedTotalWaitMinutes,
-          b: comparison.smartRunway.maxProjectedTotalWaitMinutes,
-          unit: " min"
-        },
-        {
-          label: "Simulated Reserve Violations",
-          a: comparison.fcfs.thresholdViolations,
-          b: comparison.smartRunway.thresholdViolations,
-          unit: " flights"
-        }
-      ].forEach(function (m) {
-        const maxVal = Math.max(1, m.a, m.b);
-        const grp = document.createElement("div");
-        grp.className = "metric-bar-group";
+      const chartEl = document.getElementById("sim-comparison-chart");
+      if (chartEl) {
+        chartEl.innerHTML = "";
+        [
+          {
+            label: "Avg. Projected Total Wait",
+            a: comparison.fcfs.avgProjectedTotalWaitMinutes,
+            b: comparison.smartRunway.avgProjectedTotalWaitMinutes,
+            unit: " min"
+          },
+          {
+            label: "Max Projected Total Wait",
+            a: comparison.fcfs.maxProjectedTotalWaitMinutes,
+            b: comparison.smartRunway.maxProjectedTotalWaitMinutes,
+            unit: " min"
+          },
+          {
+            label: "Simulated Reserve Violations",
+            a: comparison.fcfs.thresholdViolations,
+            b: comparison.smartRunway.thresholdViolations,
+            unit: " flights"
+          }
+        ].forEach(function (m) {
+          const maxVal = Math.max(1, m.a, m.b);
+          const grp = document.createElement("div");
+          grp.className = "metric-bar-group";
 
-        const lbl = document.createElement("div");
-        lbl.className = "metric-bar-label";
-        lbl.innerHTML = "<span></span><strong></strong>";
-        lbl.querySelector("span").textContent = m.label;
-        lbl.querySelector("strong").textContent = m.a + m.unit + " vs " + m.b + m.unit;
+          const lbl = document.createElement("div");
+          lbl.className = "metric-bar-label";
+          lbl.innerHTML = "<span></span><strong></strong>";
+          lbl.querySelector("span").textContent = m.label;
+          lbl.querySelector("strong").textContent = m.a + m.unit + " vs " + m.b + m.unit;
 
-        const trackA = document.createElement("div");
-        trackA.className = "metric-bar-track";
-        const fillA = document.createElement("div");
-        fillA.className = "metric-bar-fill fill-amber";
-        fillA.style.width = Math.round((m.a / maxVal) * 100) + "%";
-        trackA.appendChild(fillA);
+          const trackA = document.createElement("div");
+          trackA.className = "metric-bar-track";
+          const fillA = document.createElement("div");
+          fillA.className = "metric-bar-fill fill-amber";
+          fillA.style.width = Math.round((m.a / maxVal) * 100) + "%";
+          trackA.appendChild(fillA);
 
-        const trackB = document.createElement("div");
-        trackB.className = "metric-bar-track";
-        const fillB = document.createElement("div");
-        fillB.className = "metric-bar-fill fill-green";
-        fillB.style.width = Math.round((m.b / maxVal) * 100) + "%";
-        trackB.appendChild(fillB);
+          const trackB = document.createElement("div");
+          trackB.className = "metric-bar-track";
+          const fillB = document.createElement("div");
+          fillB.className = "metric-bar-fill fill-green";
+          fillB.style.width = Math.round((m.b / maxVal) * 100) + "%";
+          trackB.appendChild(fillB);
 
-        grp.appendChild(lbl);
-        grp.appendChild(trackA);
-        grp.appendChild(trackB);
-        chartEl.appendChild(grp);
-      });
+          grp.appendChild(lbl);
+          grp.appendChild(trackA);
+          grp.appendChild(trackB);
+          chartEl.appendChild(grp);
+        });
+      }
     }
 
     renderTimelineInto("sim-event-log", 12);
   }
 
   /* ========================================================================
-     Central Refresh Pipeline (Single Source of Truth)
+     Central Role-Isolated Render Pipeline
      ======================================================================== */
 
   function triggerKpiFlash() {
@@ -1038,21 +1225,41 @@
     });
   }
 
-  function refreshDashboard(animateStats) {
-    const { Aircraft, Scheduler, Alerts } = getModules();
-    const rawList = Aircraft.getAircraftList();
+  function renderRoleDashboard(roleId, animateStats) {
+    const { Aircraft, Scheduler, Alerts, Permissions } = getModules();
+
+    clearAllDynamicDomForIsolation(roleId);
+    if (!roleId) return;
+
+    const activeList = Aircraft.getActiveAircraftList();
+    const completedList = Aircraft.getCompletedAircraftList();
     const runwayStatus = Aircraft.getRunwayStatus();
+    const activeSlot = Aircraft.getActiveRunwaySlot();
     const runwayState = {
       status: runwayStatus,
-      isOccupied: runwayStatus === "OCCUPIED"
+      isOccupied: runwayStatus === "OCCUPIED",
+      activeSlotFlightId: activeSlot.flightId,
+      remainingSlotMinutes: activeSlot.remainingMinutes
     };
 
-    const scheduleResult = Scheduler.generateRecommendedQueue(rawList, runwayState);
-    const comparison = Scheduler.compareSchedules(rawList, runwayState);
-    const datasetMeta = Aircraft.getActiveDatasetMeta();
-    const allAlerts = Alerts.getAlerts("all");
+    const scheduleResult = Scheduler.generateRecommendedQueue(activeList, runwayState);
+    const comparison = Permissions.hasPermission("view:fcfs_comparison", roleId)
+      ? Scheduler.compareSchedules(activeList, runwayState)
+      : null;
 
-    // Detect queue rank changes for reorder flash
+    const rawBundle = {
+      scheduleResult: scheduleResult,
+      completedAircraft: completedList,
+      alerts: Alerts.getAlerts("all"),
+      datasetMeta: Aircraft.getActiveDatasetMeta(),
+      comparison: comparison
+    };
+
+    // Strict role-aware data projection BEFORE rendering
+    const roleData = Permissions.filterDataForRole(rawBundle, roleId);
+    if (!roleData) return;
+
+    // Detect rank changes for smooth queue reorder animation
     const reorderedMap = {};
     const nextRanks = {};
     scheduleResult.queue.forEach(function (ac) {
@@ -1064,6 +1271,7 @@
     AppState.previousRanks = nextRanks;
 
     document.getElementById("nav-queue-count").textContent = String(scheduleResult.queue.length);
+    document.getElementById("nav-completed-count").textContent = String(completedList.length);
     document.getElementById("topbar-runway-status").textContent = runwayStatus;
 
     const topDot = document.getElementById("topbar-runway-dot");
@@ -1071,35 +1279,136 @@
       topDot.className = "status-dot " + (runwayStatus === "OCCUPIED" ? "status-dot-amber" : "status-dot-green");
     }
 
-    renderAtcDashboard(scheduleResult, allAlerts, reorderedMap);
-    renderManagerDashboard(scheduleResult, comparison, datasetMeta);
-    renderEmergencyDashboard(scheduleResult, allAlerts);
-    renderQueueTable(scheduleResult.queue, reorderedMap);
-    renderAlertsTable();
-    renderDatasetSelector();
-    renderSimulatorSection(scheduleResult, comparison);
+    if (Permissions.hasPermission("view:atc_dashboard", roleId)) {
+      renderAtcDashboard(roleData, reorderedMap);
+    }
+    if (Permissions.hasPermission("view:manager_dashboard", roleId)) {
+      renderManagerDashboard(roleData);
+    }
+    if (Permissions.hasPermission("view:emergency_dashboard", roleId)) {
+      renderEmergencyDashboard(roleData);
+    }
+    if (Permissions.hasPermission("view:full_queue", roleId)) {
+      renderQueueTable(roleData.fullActiveQueue, reorderedMap);
+    }
+    if (Permissions.hasPermission("view:operational_alerts", roleId)) {
+      renderAlertsTable(roleData.operationalAlerts);
+    } else if (Permissions.hasPermission("view:emergency_alerts", roleId)) {
+      renderAlertsTable(roleData.emergencyAlerts);
+    }
+    if (
+      Permissions.hasPermission("view:completed_ops", roleId) ||
+      Permissions.hasPermission("view:completed_history", roleId) ||
+      Permissions.hasPermission("view:completed_emergency", roleId)
+    ) {
+      renderCompletedTable(roleData.completedFlights, roleId);
+    }
+    if (Permissions.hasPermission("view:simulator", roleId)) {
+      renderDatasetSelector();
+      renderSimulatorSection(roleData, scheduleResult);
+    }
 
     if (animateStats) {
       triggerKpiFlash();
     }
   }
 
+  function refreshDashboard(animateStats) {
+    const { Permissions } = getModules();
+    renderRoleDashboard(Permissions.getCurrentRole(), animateStats);
+  }
+
+  /* ========================================================================
+     Simulation Ticks & Manual Step Completion
+     ======================================================================== */
+
   function handleSimulationTick(elapsedMinutes) {
-    const { Aircraft, Scheduler, Alerts } = getModules();
-    const updatedList = Aircraft.advanceMinute();
+    const { Aircraft, Scheduler, Alerts, Simulator } = getModules();
     const runwayStatus = Aircraft.getRunwayStatus();
-    const scheduleResult = Scheduler.generateRecommendedQueue(updatedList, {
+    const activeSlot = Aircraft.getActiveRunwaySlot();
+
+    const preSchedule = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
       status: runwayStatus,
-      isOccupied: runwayStatus === "OCCUPIED"
+      isOccupied: runwayStatus === "OCCUPIED",
+      activeSlotFlightId: activeSlot.flightId,
+      remainingSlotMinutes: activeSlot.remainingMinutes
     });
 
-    const newlyTriggered = Alerts.syncFromTick(scheduleResult.alerts, elapsedMinutes);
+    const stepResult = Aircraft.advanceMinute(preSchedule.queue, "Sim " + Simulator.getFormattedClock());
+
+    if (stepResult.completedFlight) {
+      const cf = stepResult.completedFlight;
+      const msg = cf.id + " (" + cf.airline + ") completed " + cf.status + " at " + cf.completionTimestamp + ".";
+      recordActivity("safe", msg);
+      Alerts.showToast("Operation Completed: " + cf.id, cf.status + " — removed from active queue.", "safe");
+    }
+
+    if (stepResult.startedFlight) {
+      const sf = stepResult.startedFlight;
+      recordActivity("info", sf.id + " entered RWY 27L (" + sf.status + ", " + sf.occupancyMinutes + " min slot).");
+    }
+
+    const postSlot = Aircraft.getActiveRunwaySlot();
+    const postRunway = Aircraft.getRunwayStatus();
+    const postSchedule = Scheduler.generateRecommendedQueue(stepResult.activeAircraft, {
+      status: postRunway,
+      isOccupied: postRunway === "OCCUPIED",
+      activeSlotFlightId: postSlot.flightId,
+      remainingSlotMinutes: postSlot.remainingMinutes
+    });
+
+    const newlyTriggered = Alerts.syncFromTick(postSchedule.alerts, elapsedMinutes);
     newlyTriggered.forEach(function (alertItem) {
       Alerts.showToast(alertItem.title, alertItem.reason, alertItem.severity);
       recordActivity(alertItem.severity, alertItem.title);
     });
 
+    if (stepResult.activeAircraft.length === 0) {
+      Simulator.pause();
+      recordActivity("safe", "All flights in scenario have completed runway operations.");
+      Alerts.showToast("Scenario Complete", "All aircraft have landed or taken off.", "safe");
+    }
+
     refreshDashboard(true);
+  }
+
+  function completeNextActiveFlight() {
+    const { Aircraft, Scheduler, Alerts, Simulator } = getModules();
+    const runwayStatus = Aircraft.getRunwayStatus();
+    const activeSlot = Aircraft.getActiveRunwaySlot();
+    const schedule = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
+      status: runwayStatus,
+      isOccupied: runwayStatus === "OCCUPIED",
+      activeSlotFlightId: activeSlot.flightId,
+      remainingSlotMinutes: activeSlot.remainingMinutes
+    });
+
+    const nextAc = schedule.queue[0];
+    if (!nextAc) {
+      Alerts.showToast("Queue Empty", "No active aircraft waiting for runway access.", "warning");
+      return null;
+    }
+
+    const completed = Aircraft.completeFlight(
+      nextAc.id,
+      "Sim " + Simulator.getFormattedClock(),
+      nextAc.urgency.level
+    );
+
+    if (completed) {
+      const msg = completed.id + " (" + completed.airline + ") completed " + completed.status + ".";
+      recordActivity("safe", msg);
+      Alerts.showToast("Operation Completed: " + completed.id, completed.status + " — moved to completed history.", "safe");
+
+      const updatedSchedule = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
+        status: Aircraft.getRunwayStatus(),
+        isOccupied: Aircraft.getRunwayStatus() === "OCCUPIED"
+      });
+      Alerts.seedFromSchedule(updatedSchedule.alerts);
+      refreshDashboard(true);
+    }
+
+    return completed;
   }
 
   /* ========================================================================
@@ -1139,9 +1448,12 @@
     updateAuthorizedNav(session);
 
     const runwayStatus = Aircraft.getRunwayStatus();
-    const initSchedule = Scheduler.generateRecommendedQueue(Aircraft.getAircraftList(), {
+    const activeSlot = Aircraft.getActiveRunwaySlot();
+    const initSchedule = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
       status: runwayStatus,
-      isOccupied: runwayStatus === "OCCUPIED"
+      isOccupied: runwayStatus === "OCCUPIED",
+      activeSlotFlightId: activeSlot.flightId,
+      remainingSlotMinutes: activeSlot.remainingMinutes
     });
     Alerts.seedFromSchedule(initSchedule.alerts);
     recordActivity("safe", "Signed in as " + session.roleName + ".");
@@ -1159,6 +1471,7 @@
   function showLoginView() {
     const { Simulator } = getModules();
     Simulator.stop();
+    clearAllDynamicDomForIsolation(null);
 
     const loginView = document.getElementById("login-view");
     const appShell = document.getElementById("app-shell");
@@ -1207,6 +1520,7 @@
           return;
         }
 
+        AppState.previousRanks = {};
         showAppShell(result.session);
         Alerts.showToast("Session Active", "Signed in as " + result.session.roleName + ".", "safe");
       });
@@ -1250,6 +1564,8 @@
     if (logoutBtn) {
       logoutBtn.addEventListener("click", function () {
         Auth.logout();
+        AppState.activityLog = [];
+        AppState.previousRanks = {};
         showLoginView();
         Alerts.showToast("Signed Out", "Authority session ended.", "safe");
       });
@@ -1276,7 +1592,6 @@
       });
     }
 
-    // Queue Search, Filters & Sort
     const queueSearch = document.getElementById("queue-search-input");
     if (queueSearch) {
       queueSearch.addEventListener("input", function () {
@@ -1313,11 +1628,10 @@
     if (alertFilter) {
       alertFilter.addEventListener("change", function () {
         AppState.alertFilter = alertFilter.value;
-        renderAlertsTable();
+        refreshDashboard();
       });
     }
 
-    // Simulator Controls
     const simStartBtn = document.getElementById("sim-start-btn");
     if (simStartBtn) {
       simStartBtn.addEventListener("click", function () {
@@ -1346,6 +1660,11 @@
         refreshDashboard();
         Alerts.showToast("Simulation Resumed", "Simulated clock resumed.", "safe");
       });
+    }
+
+    const simCompleteNextBtn = document.getElementById("sim-complete-next-btn");
+    if (simCompleteNextBtn) {
+      simCompleteNextBtn.addEventListener("click", completeNextActiveFlight);
     }
 
     document.querySelectorAll(".sim-speed-btn").forEach(function (btn) {
@@ -1379,12 +1698,12 @@
         Aircraft.resetActiveDataset();
         Alerts.resetAll();
         AppState.previousRanks = {};
-        const resetRes = Scheduler.generateRecommendedQueue(Aircraft.getAircraftList(), {
+        const resetRes = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
           status: Aircraft.getRunwayStatus(),
           isOccupied: false
         });
         Alerts.seedFromSchedule(resetRes.alerts);
-        recordActivity("warning", "Simulation clock zeroed and active scenario restored.");
+        recordActivity("warning", "Simulation clock zeroed, completed flights cleared, and baseline restored.");
         refreshDashboard(true);
         Alerts.showToast("Simulation Reset", "Clock zeroed and baseline scenario restored.", "warning");
       });

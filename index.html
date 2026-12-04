@@ -199,6 +199,12 @@
             <span id="nav-alert-count" class="nav-count nav-count-alert">0</span>
           </button>
 
+          <button type="button" class="nav-item" data-view="completed">
+            <span class="nav-indicator" aria-hidden="true"></span>
+            <span class="nav-text">Completed Operations</span>
+            <span id="nav-completed-count" class="nav-count">0</span>
+          </button>
+
           <button type="button" class="nav-item" data-view="simulator">
             <span class="nav-indicator" aria-hidden="true"></span>
             <span class="nav-text">What-If Simulator</span>
@@ -227,20 +233,20 @@
             </div>
             <div class="view-actions">
               <span id="atc-runway-pill" class="status-pill status-pill-green">RUNWAY: AVAILABLE</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">Filter &amp; Sort Queue</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">View Full Queue</button>
               <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">What-If Simulator</button>
             </div>
           </header>
 
-          <!-- ATC KPIs: Total, Landing, Takeoff, Critical -->
-          <div class="kpi-grid">
+          <!-- ATC KPIs: Active, Landing, Takeoff, Critical, Completed -->
+          <div class="kpi-grid-5">
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Total Aircraft</span>
+                <span class="kpi-label">Active Aircraft</span>
                 <span class="kpi-tag tag-sky">QUEUE</span>
               </div>
               <p id="atc-kpi-total" class="kpi-value">0</p>
-              <p class="kpi-subtext">Active runway requests</p>
+              <p class="kpi-subtext">Waiting or on runway</p>
             </article>
 
             <article class="kpi-card">
@@ -249,7 +255,7 @@
                 <span class="kpi-tag tag-green">AIRBORNE</span>
               </div>
               <p id="atc-kpi-landing" class="kpi-value">0</p>
-              <p class="kpi-subtext">Endurance monitored</p>
+              <p class="kpi-subtext">Active arrivals</p>
             </article>
 
             <article class="kpi-card">
@@ -269,6 +275,15 @@
               <p id="atc-kpi-critical" class="kpi-value kpi-value-red">0</p>
               <p id="atc-kpi-fuel-id" class="kpi-subtext">Reserve margin &le; 0 min</p>
             </article>
+
+            <article class="kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">Completed Ops</span>
+                <span class="kpi-tag tag-green">DONE</span>
+              </div>
+              <p id="atc-kpi-completed" class="kpi-value">0</p>
+              <p class="kpi-subtext">Landed &amp; taken off</p>
+            </article>
           </div>
 
           <!-- Recommended Next Operation -->
@@ -283,17 +298,20 @@
             <div id="atc-next-op-card" class="next-op-card"></div>
           </section>
 
-          <!-- Complete Priority Queue (Main Focus, merged waiting-time columns) -->
-          <section class="panel panel-spaced" aria-labelledby="atc-seq-heading">
+          <!-- Upcoming 5 Flights (Main Focus) -->
+          <section class="panel panel-spaced" aria-labelledby="atc-upcoming-heading">
             <header class="panel-header">
               <div>
-                <h2 id="atc-seq-heading" class="panel-title">Complete Runway Priority Queue</h2>
-                <p class="panel-subtitle">All aircraft in active scenario · Size determines occupancy (Small 2m · Medium 3m · Large 4m)</p>
+                <h2 id="atc-upcoming-heading" class="panel-title">Upcoming 5 Flights</h2>
+                <p class="panel-subtitle">Next five eligible active aircraft in recommended runway sequence · Completed flights are removed automatically</p>
               </div>
-              <span id="atc-separation-note" class="status-pill status-pill-sky">SEP: 2 MIN</span>
+              <div class="view-actions">
+                <span id="atc-separation-note" class="status-pill status-pill-sky">SEP: 2 MIN</span>
+                <button type="button" id="atc-view-full-queue-btn" class="btn btn-primary btn-sm" data-navigate="queue">View Full Queue</button>
+              </div>
             </header>
             <div class="table-wrap">
-              <table class="data-table">
+              <table class="data-table" aria-label="Upcoming 5 Flights Table">
                 <thead>
                   <tr>
                     <th scope="col">Rank</th>
@@ -304,18 +322,16 @@
                     <th scope="col">Remaining Endurance</th>
                     <th scope="col">Current Wait</th>
                     <th scope="col">Est. Add. Wait</th>
-                    <th scope="col">Projected Total Wait</th>
                     <th scope="col">Urgency</th>
-                    <th scope="col">Recommendation Explanation</th>
                   </tr>
                 </thead>
-                <tbody id="atc-sequence-body"></tbody>
+                <tbody id="atc-upcoming-body"></tbody>
               </table>
             </div>
           </section>
 
           <!-- Compact Active Alerts & Recent Activity -->
-          <div class="dashboard-row-2">
+          <div id="sim-comparison-section" class="dashboard-row-2">
             <section class="panel" aria-labelledby="atc-alerts-heading">
               <header class="panel-header">
                 <div>
@@ -356,11 +372,11 @@
           <div class="kpi-grid">
             <article class="kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label">Total Aircraft</span>
+                <span class="kpi-label">Active vs. Completed</span>
                 <span class="kpi-tag tag-sky">TRAFFIC</span>
               </div>
-              <p id="mgr-kpi-total" class="kpi-value">0</p>
-              <p id="mgr-kpi-split" class="kpi-subtext">0 Landing · 0 Takeoff</p>
+              <p id="mgr-kpi-total" class="kpi-value">0 / 0</p>
+              <p id="mgr-kpi-split" class="kpi-subtext">0 Landing · 0 Takeoff (Active)</p>
             </article>
 
             <article class="kpi-card">
@@ -513,7 +529,7 @@
             </article>
           </div>
 
-          <div class="dashboard-row-2">
+          <div id="sim-comparison-section" class="dashboard-row-2">
             <section class="panel" aria-labelledby="emo-critical-heading">
               <header class="panel-header">
                 <div>
@@ -561,7 +577,7 @@
             </section>
           </div>
 
-          <div class="dashboard-row-2">
+          <div id="sim-comparison-section" class="dashboard-row-2">
             <section class="panel" aria-labelledby="emo-trend-heading">
               <header class="panel-header">
                 <div>
@@ -581,6 +597,10 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">Complete History</button>
               </header>
               <ul id="emo-recent-alerts" class="alerts-list"></ul>
+              <div class="panel-footnote" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                <span id="emo-completed-summary">Completed urgent landings: 0</span>
+                <button type="button" class="btn btn-ghost btn-xs" data-navigate="completed">Completed Log</button>
+              </div>
             </section>
           </div>
         </section>
@@ -697,6 +717,39 @@
           </section>
         </section>
 
+        <!-- ========== COMPLETED OPERATIONS (ROLE-FILTERED HISTORY) ========== -->
+        <section id="view-completed" class="view-section" aria-labelledby="completed-heading" hidden>
+          <header class="view-header">
+            <div>
+              <h1 id="completed-heading" class="view-title">Completed Operations History</h1>
+              <p id="completed-subtitle" class="view-subtitle">
+                Historical records of completed landings and takeoffs (excluded from active scheduling).
+              </p>
+            </div>
+          </header>
+
+          <section class="panel">
+            <div class="table-wrap">
+              <table class="data-table" aria-label="Completed Operations Table">
+                <thead>
+                  <tr>
+                    <th scope="col">Flight ID</th>
+                    <th scope="col">Airline</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Operation</th>
+                    <th scope="col">Completion Status</th>
+                    <th scope="col">Request Time</th>
+                    <th scope="col">Completion Time</th>
+                    <th scope="col">Total Wait</th>
+                    <th scope="col">Occupancy</th>
+                  </tr>
+                </thead>
+                <tbody id="completed-table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
         <!-- ========== PAGE 7: WHAT-IF SIMULATOR ========== -->
         <section id="view-simulator" class="view-section" aria-labelledby="simulator-heading" hidden>
           <header class="view-header">
@@ -736,6 +789,7 @@
                   <button type="button" id="sim-start-btn" class="btn btn-primary btn-sm">Start</button>
                   <button type="button" id="sim-pause-btn" class="btn btn-secondary btn-sm" disabled>Pause</button>
                   <button type="button" id="sim-resume-btn" class="btn btn-primary btn-sm hidden">Resume</button>
+                  <button type="button" id="sim-complete-next-btn" class="btn btn-secondary btn-sm">Complete Next Flight</button>
                   <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset</button>
                   <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary btn-sm">Set Runway Occupied</button>
                 </div>
@@ -754,7 +808,7 @@
             </section>
           </div>
 
-          <div class="dashboard-row-2">
+          <div id="sim-comparison-section" class="dashboard-row-2">
             <section class="panel" aria-labelledby="comp-table-heading">
               <header class="panel-header">
                 <div>

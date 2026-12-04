@@ -1,7 +1,17 @@
 (function (global) {
   "use strict";
 
-  const STORAGE_KEY = "smartrunway_shared_state_v2";
+  const STORAGE_KEY = "smartrunway_shared_state_v3";
+
+  const LIFECYCLE_STATUSES = {
+    REQUESTED: "REQUESTED",
+    QUEUED: "QUEUED",
+    SCHEDULED: "SCHEDULED",
+    LANDING: "LANDING",
+    LANDED: "LANDED",
+    TAKEOFF_SCHEDULED: "TAKEOFF_SCHEDULED",
+    TAKEN_OFF: "TAKEN_OFF"
+  };
 
   /**
    * Aircraft size directly governs simulated runway occupancy duration.
@@ -12,6 +22,12 @@
     Medium: 3,
     Large: 4
   };
+
+  function normalizeInitialStatus(rawStatus) {
+    if (rawStatus === "PRIORITY" || rawStatus === "HOLDING") return LIFECYCLE_STATUSES.SCHEDULED;
+    if (rawStatus === "APPROACH" || rawStatus === "HOLD SHORT") return LIFECYCLE_STATUSES.QUEUED;
+    return LIFECYCLE_STATUSES.REQUESTED;
+  }
 
   function buildRecord(raw) {
     const isLanding = raw.operation === "Landing";
@@ -30,7 +46,7 @@
       currentWaitingMinutes: raw.currentWaitingMinutes,
       requestTimestamp: raw.requestTimestamp,
       occupancyMinutes: SIZE_OCCUPANCY_MINUTES[raw.size] || 3,
-      status: raw.status
+      status: normalizeInitialStatus(raw.status)
     };
   }
 
@@ -452,9 +468,9 @@
           parsed &&
           parsed.datasetId &&
           DATASETS[parsed.datasetId] &&
-          Array.isArray(parsed.aircraft) &&
-          parsed.aircraft.length >= 10 &&
-          isValidAircraftRecord(parsed.aircraft[0])
+          Array.isArray(parsed.activeAircraft) &&
+          Array.isArray(parsed.completedAircraft) &&
+          (parsed.activeAircraft.length === 0 || isValidAircraftRecord(parsed.activeAircraft[0]))
         ) {
           return parsed;
         }
@@ -466,7 +482,9 @@
     const defaultState = {
       datasetId: "standard",
       runwayStatus: "AVAILABLE",
-      aircraft: cloneList(DATASETS.standard.aircraft)
+      activeRunwaySlot: { flightId: null, remainingMinutes: 0 },
+      activeAircraft: cloneList(DATASETS.standard.aircraft),
+      completedAircraft: []
     };
     saveSharedState(defaultState);
     return defaultState;
@@ -482,7 +500,50 @@
 
   let sharedState = loadSharedState();
 
+  function formatUtcTime() {
+    return new Date().toISOString().slice(11, 19) + " UTC";
+  }
+
+  function moveFlightToCompleted(flightId, simClockLabel, urgencyLevel) {
+    const idx = sharedState.activeAircraft.findIndex(function (ac) {
+      return ac.id === flightId;
+    });
+    if (idx === -1) return null;
+
+    const ac = sharedState.activeAircraft[idx];
+    const completedStatus = ac.operation === "Landing"
+      ? LIFECYCLE_STATUSES.LANDED
+      : LIFECYCLE_STATUSES.TAKEN_OFF;
+
+    const completedRecord = {
+      id: ac.id,
+      airline: ac.airline,
+      model: ac.model,
+      size: ac.size,
+      operation: ac.operation,
+      status: completedStatus,
+      completionTimestamp: (simClockLabel ? simClockLabel + " · " : "") + formatUtcTime(),
+      requestTimestamp: ac.requestTimestamp,
+      totalWaitingMinutes: ac.currentWaitingMinutes,
+      occupancyMinutes: ac.occupancyMinutes,
+      wasUrgentAtCompletion: urgencyLevel === "critical" || urgencyLevel === "warning",
+      completionUrgencyLevel: urgencyLevel || "normal"
+    };
+
+    sharedState.activeAircraft.splice(idx, 1);
+    sharedState.completedAircraft.unshift(completedRecord);
+
+    if (sharedState.activeRunwaySlot && sharedState.activeRunwaySlot.flightId === flightId) {
+      sharedState.activeRunwaySlot = { flightId: null, remainingMinutes: 0 };
+      sharedState.runwayStatus = "AVAILABLE";
+    }
+
+    return completedRecord;
+  }
+
   const AircraftModule = {
+    STATUSES: LIFECYCLE_STATUSES,
+
     getSizeOccupancyMap: function () {
       return Object.assign({}, SIZE_OCCUPANCY_MINUTES);
     },
@@ -503,20 +564,45 @@
       return {
         id: ds.id,
         name: ds.name,
-        description: ds.description
+        description: ds.description,
+        totalCount: ds.aircraft.length
       };
     },
 
+    getTotalScenarioCount: function () {
+      return sharedState.activeAircraft.length + sharedState.completedAircraft.length;
+    },
+
+    getActiveAircraftList: function () {
+      return cloneList(sharedState.activeAircraft);
+    },
+
     getAircraftList: function () {
-      return cloneList(sharedState.aircraft);
+      return cloneList(sharedState.activeAircraft);
+    },
+
+    getCompletedAircraftList: function () {
+      return cloneList(sharedState.completedAircraft);
+    },
+
+    getInitialScenarioAircraft: function () {
+      const ds = DATASETS[sharedState.datasetId] || DATASETS.standard;
+      return cloneList(ds.aircraft);
     },
 
     getRunwayStatus: function () {
       return sharedState.runwayStatus || "AVAILABLE";
     },
 
+    getActiveRunwaySlot: function () {
+      return Object.assign({}, sharedState.activeRunwaySlot || { flightId: null, remainingMinutes: 0 });
+    },
+
     setRunwayStatus: function (status) {
       sharedState.runwayStatus = status === "OCCUPIED" ? "OCCUPIED" : "AVAILABLE";
+      if (sharedState.runwayStatus === "AVAILABLE") {
+        sharedState.activeRunwaySlot = { flightId: null, remainingMinutes: 0 };
+      }
       saveSharedState(sharedState);
       return sharedState.runwayStatus;
     },
@@ -527,7 +613,9 @@
       sharedState = {
         datasetId: target.id,
         runwayStatus: "AVAILABLE",
-        aircraft: cloneList(target.aircraft)
+        activeRunwaySlot: { flightId: null, remainingMinutes: 0 },
+        activeAircraft: cloneList(target.aircraft),
+        completedAircraft: []
       };
       saveSharedState(sharedState);
       return true;
@@ -537,23 +625,89 @@
       return this.setDataset(sharedState.datasetId || "standard");
     },
 
-    advanceMinute: function () {
-      sharedState.aircraft = sharedState.aircraft.map(function (ac) {
+    completeFlight: function (flightId, simClockLabel, urgencyLevel) {
+      const completed = moveFlightToCompleted(flightId, simClockLabel, urgencyLevel);
+      if (completed) {
+        saveSharedState(sharedState);
+      }
+      return completed;
+    },
+
+    advanceMinute: function (orderedQueue, simClockLabel) {
+      let completedFlight = null;
+      let startedFlight = null;
+      const slot = sharedState.activeRunwaySlot || { flightId: null, remainingMinutes: 0 };
+
+      // 1. Progress active runway slot; complete it when occupancy finishes
+      if (slot.flightId) {
+        slot.remainingMinutes -= 1;
+        if (slot.remainingMinutes <= 0) {
+          const matchedInQueue = (orderedQueue || []).find(function (q) { return q.id === slot.flightId; });
+          const urgLevel = matchedInQueue && matchedInQueue.urgency ? matchedInQueue.urgency.level : "normal";
+          completedFlight = moveFlightToCompleted(slot.flightId, simClockLabel, urgLevel);
+        }
+      }
+
+      // 2. Advance waiting time and burn airborne endurance for remaining waiting aircraft
+      const activeSlotId = sharedState.activeRunwaySlot ? sharedState.activeRunwaySlot.flightId : null;
+      sharedState.activeAircraft = sharedState.activeAircraft.map(function (ac) {
+        if (ac.id === activeSlotId) {
+          return ac;
+        }
         const nextWait = (typeof ac.currentWaitingMinutes === "number" ? ac.currentWaitingMinutes : 0) + 1;
         let nextRemaining = ac.remainingEnduranceMinutes;
-
         if (ac.operation === "Landing" && typeof ac.remainingEnduranceMinutes === "number") {
           nextRemaining = Math.max(0, ac.remainingEnduranceMinutes - 1);
         }
-
         return Object.assign({}, ac, {
           currentWaitingMinutes: nextWait,
           remainingEnduranceMinutes: nextRemaining
         });
       });
 
+      // 3. If runway is now available, assign the top-ranked active aircraft to the runway
+      if (!sharedState.activeRunwaySlot.flightId && sharedState.runwayStatus === "AVAILABLE" && sharedState.activeAircraft.length > 0) {
+        const nextCandidate = (orderedQueue || []).find(function (q) {
+          return sharedState.activeAircraft.some(function (a) { return a.id === q.id; });
+        }) || sharedState.activeAircraft[0];
+
+        if (nextCandidate) {
+          const targetAc = sharedState.activeAircraft.find(function (a) { return a.id === nextCandidate.id; });
+          if (targetAc) {
+            targetAc.status = targetAc.operation === "Landing"
+              ? LIFECYCLE_STATUSES.LANDING
+              : LIFECYCLE_STATUSES.TAKEOFF_SCHEDULED;
+            sharedState.runwayStatus = "OCCUPIED";
+            sharedState.activeRunwaySlot = {
+              flightId: targetAc.id,
+              remainingMinutes: targetAc.occupancyMinutes
+            };
+            startedFlight = Object.assign({}, targetAc);
+          }
+        }
+      }
+
+      // 4. Refresh queued/scheduled lifecycle statuses for remaining waiting aircraft
+      const queueOrderMap = {};
+      (orderedQueue || []).forEach(function (q, idx) {
+        queueOrderMap[q.id] = idx;
+      });
+
+      sharedState.activeAircraft.forEach(function (ac) {
+        if (sharedState.activeRunwaySlot && ac.id === sharedState.activeRunwaySlot.flightId) return;
+        const pos = queueOrderMap[ac.id];
+        if (typeof pos === "number") {
+          ac.status = pos <= 2 ? LIFECYCLE_STATUSES.SCHEDULED : LIFECYCLE_STATUSES.QUEUED;
+        }
+      });
+
       saveSharedState(sharedState);
-      return cloneList(sharedState.aircraft);
+      return {
+        activeAircraft: cloneList(sharedState.activeAircraft),
+        completedAircraft: cloneList(sharedState.completedAircraft),
+        completedFlight: completedFlight,
+        startedFlight: startedFlight
+      };
     }
   };
 

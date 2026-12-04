@@ -114,16 +114,32 @@
     return { group: 0, primaryKey: wait, secondaryKey: 0 };
   }
 
+  function filterActiveEligible(aircraftList) {
+    return (Array.isArray(aircraftList) ? aircraftList : []).filter(function (ac) {
+      return ac && ac.status !== "LANDED" && ac.status !== "TAKEN_OFF";
+    });
+  }
+
+  function isExecutingOnRunway(ac) {
+    return ac.status === "LANDING" || ac.status === "TAKEOFF_SCHEDULED";
+  }
+
   /**
    * B. Priority Ranking (deterministic, transparent rule-based sort)
    */
   function rankEligibleAircraft(aircraftList, customConfig) {
     const cfg = resolveConfig(customConfig);
-    const list = (Array.isArray(aircraftList) ? aircraftList : []).map(function (ac) {
+    const list = filterActiveEligible(aircraftList).map(function (ac) {
       return Object.assign({}, ac);
     });
 
     list.sort(function (a, b) {
+      const aExec = isExecutingOnRunway(a) ? 1 : 0;
+      const bExec = isExecutingOnRunway(b) ? 1 : 0;
+      if (bExec !== aExec) {
+        return bExec - aExec;
+      }
+
       const ka = computeInitialPriorityGroup(a, cfg);
       const kb = computeInitialPriorityGroup(b, cfg);
 
@@ -222,7 +238,8 @@
   function estimateWaitingTimes(orderedList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
     const isOccupied = Boolean(runwayState && runwayState.isOccupied);
-    let cumulativeAddWait = isOccupied ? cfg.occupiedRunwayDelayMinutes : 0;
+    const hasExecutingLead = orderedList.length > 0 && isExecutingOnRunway(orderedList[0]);
+    let cumulativeAddWait = (!hasExecutingLead && isOccupied) ? cfg.occupiedRunwayDelayMinutes : 0;
 
     return orderedList.map(function (ac, index) {
       const rank = index + 1;
@@ -231,10 +248,16 @@
       const projectedTotalWait = currentWait + estAddWait;
       const occ = typeof ac.occupancyMinutes === "number" && ac.occupancyMinutes > 0 ? ac.occupancyMinutes : 3;
 
-      const urgency = assessAircraftUrgency(ac, estAddWait, cfg);
-      const reason = buildRecommendationReason(ac, rank, estAddWait, urgency, cfg);
+      const effectiveOcc = (index === 0 && isExecutingOnRunway(ac) && runwayState && typeof runwayState.remainingSlotMinutes === "number" && runwayState.remainingSlotMinutes > 0)
+        ? runwayState.remainingSlotMinutes
+        : occ;
 
-      cumulativeAddWait += occ + cfg.separationMinutes;
+      const urgency = assessAircraftUrgency(ac, estAddWait, cfg);
+      const reason = (index === 0 && isExecutingOnRunway(ac))
+        ? ac.id + " is currently executing " + ac.operation + " on RWY 27L (" + effectiveOcc + " min remaining)."
+        : buildRecommendationReason(ac, rank, estAddWait, urgency, cfg);
+
+      cumulativeAddWait += effectiveOcc + cfg.separationMinutes;
 
       return Object.assign({}, ac, {
         recommendedRank: rank,
@@ -319,7 +342,7 @@
    */
   function generateFcfsQueue(aircraftList, runwayState, customConfig) {
     const cfg = resolveConfig(customConfig);
-    const safeList = (Array.isArray(aircraftList) ? aircraftList : []).map(function (ac) {
+    const safeList = filterActiveEligible(aircraftList).map(function (ac) {
       return Object.assign({}, ac);
     });
     const safeRunway = runwayState || { status: "AVAILABLE", isOccupied: false };
@@ -431,10 +454,16 @@
     };
   }
 
+  function getUpcomingFive(scheduledQueue) {
+    return filterActiveEligible(scheduledQueue).slice(0, 5);
+  }
+
   const SchedulerModule = {
     getDefaultConfig: function () {
       return resolveConfig();
     },
+    filterActiveEligible: filterActiveEligible,
+    getUpcomingFive: getUpcomingFive,
     assessAircraftUrgency: assessAircraftUrgency,
     rankEligibleAircraft: rankEligibleAircraft,
     checkSequenceFeasibility: checkSequenceFeasibility,
