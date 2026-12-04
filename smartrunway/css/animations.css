@@ -1,0 +1,186 @@
+/* ==========================================================================
+   SmartRunway Animation Architecture
+   ========================================================================== */
+
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes criticalPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.38);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes warningPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0);
+  }
+}
+
+@keyframes runwayLivePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.7;
+  }
+}
+
+@keyframes statFlash {
+  0% {
+    color: var(--color-sky-blue);
+  }
+  100% {
+    color: inherit;
+  }
+}
+
+@keyframes rowReorderFlash {
+  0% {
+    background-color: rgba(56, 189, 248, 0.14);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 1. Animated Radar Sweep */
+.radar-sweep,
+.scope-sweep {
+  animation: radarSweep 6s linear infinite;
+  will-change: transform;
+}
+
+/* 2. Aircraft Queue Reorder Transitions */
+.queue-row {
+  transition: transform 0.28s ease, background-color 0.24s ease, opacity 0.24s ease;
+}
+
+.queue-row.row-reordered {
+  animation: rowReorderFlash 0.7s ease-out;
+}
+
+/* 3. Smooth Changing Statistics */
+.kpi-value {
+  transition: color 0.25s ease;
+}
+
+.kpi-value.stat-updated {
+  animation: statFlash 0.55s ease-out;
+}
+
+/* 4. Amber Warning Pulse & 5. Red Critical Indicator Pulse */
+.urgency-warning {
+  animation: warningPulse 2.6s ease-in-out infinite;
+}
+
+.urgency-critical {
+  animation: criticalPulse 2s ease-in-out infinite;
+}
+
+/* 6. Dashboard Entrance Transitions */
+.login-shell {
+  animation: fadeSlideUp 0.38s ease-out both;
+}
+
+.app-shell.entering {
+  animation: fadeSlideUp 0.32s ease-out both;
+}
+
+.view-section.active {
+  animation: fadeSlideUp 0.24s ease-out both;
+}
+
+/* 7. Sidebar Transitions */
+.sidebar {
+  transition: transform 0.25s ease, background-color 0.2s ease;
+}
+
+.nav-item {
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+/* 8. Toast Notification Animations */
+.toast {
+  animation: toastEnter 0.24s ease-out both;
+}
+
+/* 9. Runway Availability Indicator */
+.status-dot {
+  animation: runwayLivePulse 2.4s ease-in-out infinite;
+}
+
+.status-dot-amber {
+  background-color: var(--color-amber);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+}
+
+/* 10. Smooth Chart Transitions */
+.chart-bar-rect,
+.metric-bar-fill {
+  transition: height 0.35s ease, width 0.35s ease, background-color 0.25s ease;
+}
+
+/* Respect Reduced Motion Preferences */
+@media (prefers-reduced-motion: reduce) {
+  .radar-sweep,
+  .scope-sweep,
+  .login-shell,
+  .app-shell.entering,
+  .view-section.active,
+  .urgency-warning,
+  .urgency-critical,
+  .kpi-value.stat-updated,
+  .queue-row.row-reordered,
+  .status-dot,
+  .toast {
+    animation: none !important;
+  }
+
+  .queue-row,
+  .btn,
+  .role-card-body,
+  .sidebar,
+  .nav-item,
+  .kpi-value,
+  .chart-bar-rect,
+  .metric-bar-fill {
+    transition: none !important;
+  }
+}
