@@ -292,7 +292,11 @@
       }
       if (ac.operation === "Landing" && typeof ac.fuelMinutes === "number") {
         const projectedRemainingFuel = ac.fuelMinutes - ac.estimatedWaitMinutes;
-        if (projectedRemainingFuel <= cfg.fuelThresholds.criticalMaxMinutes) {
+        const exhaustedFuel = projectedRemainingFuel <= 0;
+        const delayedIntoCritical =
+          ac.fuelMinutes > cfg.fuelThresholds.criticalMaxMinutes &&
+          projectedRemainingFuel <= cfg.fuelThresholds.criticalMaxMinutes;
+        if (exhaustedFuel || delayedIntoCritical) {
           violations += 1;
         }
       }

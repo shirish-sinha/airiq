@@ -1622,3 +1622,44 @@ select:focus-visible,
   justify-content: space-between;
   font-size: 0.84rem;
 }
+
+
+/* ==========================================================================
+   Part 6: Simulator Clock, Speed Controls & Comparison
+   ========================================================================== */
+
+.sim-clock-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.sim-speed-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sim-speed-group {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-speed-btn.active {
+  background-color: var(--accent-primary);
+  color: var(--color-deep-navy);
+  border-color: var(--accent-primary);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

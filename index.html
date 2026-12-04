@@ -171,7 +171,7 @@
 
       <div class="topbar-center">
         <div class="runway-pill" role="status" aria-live="polite">
-          <span class="status-dot status-dot-green" aria-hidden="true"></span>
+          <span id="topbar-runway-dot" class="status-dot status-dot-green" aria-hidden="true"></span>
           <span class="runway-pill-label">RUNWAY STATUS:</span>
           <strong id="topbar-runway-status">AVAILABLE</strong>
         </div>
@@ -733,10 +733,14 @@
         <section id="view-simulator" class="view-section" aria-labelledby="simulator-heading" hidden>
           <header class="view-header">
             <div>
-              <h1 id="simulator-heading" class="view-title">Simulation Controls</h1>
+              <h1 id="simulator-heading" class="view-title">What-If Simulator &amp; Schedule Comparison</h1>
               <p class="view-subtitle">
-                Switch predefined traffic datasets and manage baseline simulation state.
+                Simulated outcomes only — advance time, test fuel endurance thresholds, and compare FCFS vs. SmartRunway priority scheduling.
               </p>
+            </div>
+            <div class="sim-clock-pill" aria-label="Simulated Clock">
+              <span class="clock-label">SIM CLOCK</span>
+              <time id="sim-clock-display">+00:00</time>
             </div>
           </header>
 
@@ -754,22 +758,67 @@
             <section class="panel" aria-labelledby="sim-state-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="sim-state-heading" class="panel-title">Simulation Engine Status</h2>
-                  <p class="panel-subtitle">Foundation controls ready for scheduling &amp; tick integration.</p>
+                  <h2 id="sim-state-heading" class="panel-title">Simulation Engine Controls</h2>
+                  <p class="panel-subtitle">Each tick advances 1 simulated minute of waiting &amp; fuel burn.</p>
                 </div>
                 <span id="sim-status-badge" class="status-pill status-pill-sky">STANDBY</span>
               </header>
               <div class="sim-controls-body">
-                <p class="sim-note">
-                  Full fuel-drain simulation and dynamic runway sequencing will be activated in the next development stage.
-                  Use the controls below to test state transitions and reset the active dataset.
-                </p>
                 <div class="sim-button-row">
-                  <button type="button" id="sim-toggle-btn" class="btn btn-primary">Start Simulation</button>
-                  <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary">Set Runway Occupied</button>
-                  <button type="button" id="sim-reset-btn" class="btn btn-secondary">Reset Dataset</button>
+                  <button type="button" id="sim-start-btn" class="btn btn-primary btn-sm">Start</button>
+                  <button type="button" id="sim-pause-btn" class="btn btn-secondary btn-sm" disabled>Pause</button>
+                  <button type="button" id="sim-resume-btn" class="btn btn-primary btn-sm hidden">Resume</button>
+                  <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset Simulation</button>
+                  <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary btn-sm">Set Runway Occupied</button>
                 </div>
+
+                <div class="sim-speed-row">
+                  <span class="form-label">Simulation Speed:</span>
+                  <div class="sim-speed-group" role="group" aria-label="Simulation speed">
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn active" data-speed="1">1x</button>
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="2">2x</button>
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="5">5x</button>
+                  </div>
+                </div>
+
+                <p class="sim-note">
+                  Simulated outcomes are illustrative only and do not represent real airport performance or certified clearances.
+                </p>
               </div>
+            </section>
+          </div>
+
+          <div class="dashboard-row-2">
+            <section class="panel" aria-labelledby="comp-table-heading">
+              <header class="panel-header">
+                <div>
+                  <h2 id="comp-table-heading" class="panel-title">FCFS vs. SmartRunway Comparison</h2>
+                  <p class="panel-subtitle">Simulated metrics on current active traffic</p>
+                </div>
+                <span class="status-pill status-pill-sky">SIMULATED</span>
+              </header>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Metric</th>
+                      <th scope="col">A. First Come, First Served</th>
+                      <th scope="col">B. SmartRunway Priority</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sim-comparison-body"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="comp-chart-heading">
+              <header class="panel-header">
+                <div>
+                  <h2 id="comp-chart-heading" class="panel-title">Simulated Outcomes Chart</h2>
+                  <p class="panel-subtitle">Lower wait &amp; fewer threshold violations indicate better simulated efficiency</p>
+                </div>
+              </header>
+              <div id="sim-comparison-chart" class="analytics-body"></div>
             </section>
           </div>
         </section>
