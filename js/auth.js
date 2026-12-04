@@ -14,24 +14,19 @@
       "view:full_queue",
       "view:operational_alerts",
       "view:completed_ops",
-      "view:simulator",
       "control:simulation"
     ],
     manager: [
       "view:manager_dashboard",
       "view:aggregate_stats",
       "view:fcfs_comparison",
-      "view:completed_history",
-      "view:simulator",
-      "control:simulation"
+      "view:completed_history"
     ],
     emergency: [
       "view:emergency_dashboard",
       "view:endurance_watch",
       "view:emergency_alerts",
-      "view:completed_emergency",
-      "view:simulator",
-      "control:simulation"
+      "view:completed_emergency"
     ]
   };
 
@@ -41,8 +36,7 @@
     "emergency-dashboard": ["view:emergency_dashboard"],
     "queue": ["view:full_queue"],
     "alerts": ["view:operational_alerts", "view:emergency_alerts"],
-    "completed": ["view:completed_ops", "view:completed_history", "view:completed_emergency"],
-    "simulator": ["view:simulator"]
+    "completed": ["view:completed_ops", "view:completed_history", "view:completed_emergency"]
   };
 
   const ROLES = {

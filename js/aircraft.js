@@ -590,6 +590,17 @@
       return cloneList(ds.aircraft);
     },
 
+    getDatasetPreview: function (datasetId) {
+      const ds = DATASETS[datasetId];
+      if (!ds) return null;
+      return {
+        id: ds.id,
+        name: ds.name,
+        description: ds.description,
+        aircraft: cloneList(ds.aircraft)
+      };
+    },
+
     getRunwayStatus: function () {
       return sharedState.runwayStatus || "AVAILABLE";
     },

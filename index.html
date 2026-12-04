@@ -204,11 +204,6 @@
             <span class="nav-text">Completed Operations</span>
             <span id="nav-completed-count" class="nav-count">0</span>
           </button>
-
-          <button type="button" class="nav-item" data-view="simulator">
-            <span class="nav-indicator" aria-hidden="true"></span>
-            <span class="nav-text">What-If Simulator</span>
-          </button>
         </nav>
 
         <div class="sidebar-footer">
@@ -233,8 +228,11 @@
             </div>
             <div class="view-actions">
               <span id="atc-runway-pill" class="status-pill status-pill-green">RUNWAY: AVAILABLE</span>
+              <span class="sim-clock-pill" aria-label="Current Simulation Clock">
+                <span class="clock-label">SIM</span>
+                <time id="atc-sim-clock">+00:00</time>
+              </span>
               <button type="button" class="btn btn-secondary btn-sm" data-navigate="queue">View Full Queue</button>
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">What-If Simulator</button>
             </div>
           </header>
 
@@ -330,29 +328,118 @@
             </div>
           </section>
 
-          <!-- Compact Active Alerts & Recent Activity -->
-          <div id="sim-comparison-section" class="dashboard-row-2">
-            <section class="panel" aria-labelledby="atc-alerts-heading">
+          <!-- Compact Active Alerts -->
+          <section class="panel panel-spaced" aria-labelledby="atc-alerts-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="atc-alerts-heading" class="panel-title">Compact Active Alerts</h2>
+                <p class="panel-subtitle">Priority threshold warnings</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">Full Alert Log</button>
+            </header>
+            <ul id="atc-active-alerts" class="alerts-list"></ul>
+          </section>
+
+          <!-- C & D: Integrated Simulation Controls & What-If Scenario Simulator -->
+          <div class="atc-section-title-bar">
+            <div>
+              <h2 class="atc-section-heading">Integrated Simulation &amp; What-If Scenario Studio</h2>
+              <p class="atc-section-sub">Controls operate on the shared live state · Scenario preview does not alter live traffic until applied</p>
+            </div>
+            <div class="sim-clock-pill" aria-label="Simulation Clock">
+              <span class="clock-label">SIM CLOCK</span>
+              <time id="sim-clock-display">+00:00</time>
+            </div>
+          </div>
+
+          <div class="simulator-grid">
+            <!-- C. Integrated Simulation Controls -->
+            <section class="panel" aria-labelledby="sim-state-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="atc-alerts-heading" class="panel-title">Compact Active Alerts</h2>
-                  <p class="panel-subtitle">Priority threshold warnings</p>
+                  <h3 id="sim-state-heading" class="panel-title">Simulation Controls</h3>
+                  <p id="sim-active-scenario-label" class="panel-subtitle">Active scenario: Standard Traffic</p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-navigate="alerts">Full Alert Log</button>
+                <span id="sim-status-badge" class="status-pill status-pill-sky">STANDBY</span>
               </header>
-              <ul id="atc-active-alerts" class="alerts-list"></ul>
+              <div class="sim-controls-body">
+                <div class="sim-button-row">
+                  <button type="button" id="sim-start-btn" class="btn btn-primary btn-sm">Start Simulation</button>
+                  <button type="button" id="sim-pause-btn" class="btn btn-secondary btn-sm" disabled>Pause</button>
+                  <button type="button" id="sim-resume-btn" class="btn btn-primary btn-sm hidden">Resume</button>
+                  <button type="button" id="sim-complete-next-btn" class="btn btn-secondary btn-sm">Complete Next Flight</button>
+                  <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset Simulation</button>
+                  <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary btn-sm">Set Runway Occupied</button>
+                </div>
+
+                <div class="sim-speed-row">
+                  <span class="form-label">Simulation Speed:</span>
+                  <div class="sim-speed-group" role="group" aria-label="Simulation speed">
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn active" data-speed="1">1x</button>
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="2">2x</button>
+                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="5">5x</button>
+                  </div>
+                </div>
+
+                <dl id="sim-scenario-stats" class="sim-mini-stats"></dl>
+              </div>
             </section>
 
-            <section class="panel" aria-labelledby="atc-timeline-heading">
+            <!-- D. What-If Scenario Simulator (Non-destructive Preview + Explicit Apply) -->
+            <section class="panel" aria-labelledby="whatif-heading">
               <header class="panel-header">
                 <div>
-                  <h2 id="atc-timeline-heading" class="panel-title">Recent Activity</h2>
-                  <p class="panel-subtitle">Console and simulation state changes</p>
+                  <h3 id="whatif-heading" class="panel-title">What-If Scenario Simulator</h3>
+                  <p class="panel-subtitle">Preview impact on sequence, wait times, urgency, and utilization</p>
                 </div>
+                <span class="status-pill status-pill-amber">SIMULATED PREVIEW</span>
               </header>
-              <ul id="atc-activity-timeline" class="timeline-list"></ul>
+              <div class="whatif-preview-box">
+                <div class="form-group">
+                  <label for="whatif-scenario-select" class="form-label">Select Scenario to Preview</label>
+                  <select id="whatif-scenario-select" class="form-select"></select>
+                </div>
+
+                <div id="whatif-stats-grid" class="whatif-stats-grid"></div>
+
+                <div class="table-wrap">
+                  <table class="data-table" aria-label="What-If Preview Top Sequence">
+                    <thead>
+                      <tr>
+                        <th scope="col">Slot</th>
+                        <th scope="col">Flight</th>
+                        <th scope="col">Op / Size</th>
+                        <th scope="col">Est. Wait</th>
+                        <th scope="col">Urgency</th>
+                      </tr>
+                    </thead>
+                    <tbody id="whatif-preview-body"></tbody>
+                  </table>
+                </div>
+
+                <p class="whatif-preview-note">
+                  Preview results are isolated from active operations until you click <strong>Apply Scenario</strong>.
+                </p>
+
+                <div class="sim-button-row">
+                  <button type="button" id="whatif-apply-btn" class="btn btn-primary btn-sm">Apply Scenario</button>
+                  <button type="button" id="whatif-reset-btn" class="btn btn-ghost btn-sm">Reset Preview</button>
+                </div>
+              </div>
             </section>
           </div>
+
+          <!-- E. Simulation Activity Log -->
+          <section class="panel" style="margin-top: 18px;" aria-labelledby="atc-timeline-heading">
+            <header class="panel-header">
+              <div>
+                <h2 id="atc-timeline-heading" class="panel-title">Simulation Activity Log</h2>
+                <p class="panel-subtitle">Queue entries, priority shifts, completions, runway changes, and alerts</p>
+              </div>
+              <button type="button" id="atc-log-toggle-btn" class="btn btn-ghost btn-xs">Show More</button>
+            </header>
+            <ul id="atc-activity-timeline" class="timeline-list"></ul>
+          </section>
         </section>
 
         <!-- ========== PAGE 3: OPERATIONS ANALYTICS (MANAGER) ========== -->
@@ -365,7 +452,7 @@
               </p>
             </div>
             <div class="view-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">Open What-If Simulator</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-navigate="completed">Completed History</button>
             </div>
           </header>
 
@@ -487,7 +574,7 @@
             </div>
             <div class="view-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-navigate="alerts">Complete Alert History</button>
-              <button type="button" class="btn btn-primary btn-sm" data-navigate="simulator">What-If Simulator</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-navigate="completed">Completed Log</button>
             </div>
           </header>
 
@@ -747,110 +834,6 @@
                 <tbody id="completed-table-body"></tbody>
               </table>
             </div>
-          </section>
-        </section>
-
-        <!-- ========== PAGE 7: WHAT-IF SIMULATOR ========== -->
-        <section id="view-simulator" class="view-section" aria-labelledby="simulator-heading" hidden>
-          <header class="view-header">
-            <div>
-              <h1 id="simulator-heading" class="view-title">What-If Simulator</h1>
-              <p class="view-subtitle">
-                Illustrative simulation only — advance the clock, test runway occupancy, and compare FCFS against SmartRunway priority scheduling.
-              </p>
-            </div>
-            <div class="sim-clock-pill" aria-label="Simulated Clock">
-              <span class="clock-label">SIM CLOCK</span>
-              <time id="sim-clock-display">+00:00</time>
-            </div>
-          </header>
-
-          <div class="simulator-grid">
-            <section class="panel" aria-labelledby="dataset-panel-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="dataset-panel-heading" class="panel-title">Scenario Selection</h2>
-                  <p class="panel-subtitle">Updates all role consoles from a single shared state</p>
-                </div>
-              </header>
-              <div id="dataset-selector-list" class="dataset-list"></div>
-            </section>
-
-            <section class="panel" aria-labelledby="sim-state-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="sim-state-heading" class="panel-title">Simulation Controls</h2>
-                  <p class="panel-subtitle">Each tick advances +1 min wait and burns 1 min airborne endurance</p>
-                </div>
-                <span id="sim-status-badge" class="status-pill status-pill-sky">STANDBY</span>
-              </header>
-              <div class="sim-controls-body">
-                <div class="sim-button-row">
-                  <button type="button" id="sim-start-btn" class="btn btn-primary btn-sm">Start</button>
-                  <button type="button" id="sim-pause-btn" class="btn btn-secondary btn-sm" disabled>Pause</button>
-                  <button type="button" id="sim-resume-btn" class="btn btn-primary btn-sm hidden">Resume</button>
-                  <button type="button" id="sim-complete-next-btn" class="btn btn-secondary btn-sm">Complete Next Flight</button>
-                  <button type="button" id="sim-reset-btn" class="btn btn-ghost btn-sm">Reset</button>
-                  <button type="button" id="sim-runway-toggle-btn" class="btn btn-secondary btn-sm">Set Runway Occupied</button>
-                </div>
-
-                <div class="sim-speed-row">
-                  <span class="form-label">Simulation Speed:</span>
-                  <div class="sim-speed-group" role="group" aria-label="Simulation speed">
-                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn active" data-speed="1">1x</button>
-                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="2">2x</button>
-                    <button type="button" class="btn btn-xs btn-secondary sim-speed-btn" data-speed="5">5x</button>
-                  </div>
-                </div>
-
-                <dl id="sim-scenario-stats" class="sim-mini-stats"></dl>
-              </div>
-            </section>
-          </div>
-
-          <div id="sim-comparison-section" class="dashboard-row-2">
-            <section class="panel" aria-labelledby="comp-table-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="comp-table-heading" class="panel-title">FCFS vs. SmartRunway Comparison</h2>
-                  <p class="panel-subtitle">Evaluated on identical initial aircraft, occupancy, and separation assumptions</p>
-                </div>
-                <span class="status-pill status-pill-sky">SIMULATED</span>
-              </header>
-              <div class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Metric</th>
-                      <th scope="col">A. First Come, First Served</th>
-                      <th scope="col">B. SmartRunway Priority</th>
-                    </tr>
-                  </thead>
-                  <tbody id="sim-comparison-body"></tbody>
-                </table>
-              </div>
-              <p id="sim-comparison-explanation" class="panel-footnote"></p>
-            </section>
-
-            <section class="panel" aria-labelledby="comp-chart-heading">
-              <header class="panel-header">
-                <div>
-                  <h2 id="comp-chart-heading" class="panel-title">Comparison Chart</h2>
-                  <p class="panel-subtitle">Amber: FCFS · Green: SmartRunway Priority</p>
-                </div>
-              </header>
-              <div id="sim-comparison-chart" class="analytics-body"></div>
-            </section>
-          </div>
-
-          <section class="panel panel-spaced" aria-labelledby="sim-log-heading">
-            <header class="panel-header">
-              <div>
-                <h2 id="sim-log-heading" class="panel-title">Simulation Event Log</h2>
-                <p class="panel-subtitle">Chronological record of simulation ticks, threshold crossings, and scenario changes</p>
-              </div>
-            </header>
-            <ul id="sim-event-log" class="timeline-list"></ul>
           </section>
         </section>
       </main>

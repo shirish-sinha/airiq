@@ -8,6 +8,8 @@
     queueUrgencyFilter: "all",
     queueSortBy: "rank",
     alertFilter: "all",
+    previewScenarioId: null,
+    showFullActivityLog: false,
     activityLog: [],
     previousRanks: {}
   };
@@ -75,7 +77,10 @@
         "atc-next-op-card",
         "atc-upcoming-body",
         "atc-active-alerts",
-        "atc-activity-timeline"
+        "atc-activity-timeline",
+        "sim-scenario-stats",
+        "whatif-stats-grid",
+        "whatif-preview-body"
       ]);
     }
     if (!roleId || !Permissions.hasPermission("view:manager_dashboard", roleId)) {
@@ -104,11 +109,8 @@
     ) {
       clearContainerIds(["alerts-table-body"]);
     }
-    if (!roleId || !Permissions.hasPermission("view:fcfs_comparison", roleId)) {
-      clearContainerIds(["sim-comparison-body", "sim-comparison-explanation", "sim-comparison-chart"]);
-    }
     if (!roleId) {
-      clearContainerIds(["completed-table-body", "dataset-selector-list", "sim-scenario-stats", "sim-event-log"]);
+      clearContainerIds(["completed-table-body"]);
     }
   }
 
@@ -168,13 +170,6 @@
       const allowed = Permissions.validateRoleAccess(viewName, session.roleId);
       btn.classList.toggle("hidden", !allowed);
     });
-
-    const compSection = document.getElementById("sim-comparison-section");
-    if (compSection) {
-      const showComp = Permissions.hasPermission("view:fcfs_comparison", session.roleId);
-      compSection.classList.toggle("hidden", !showComp);
-      compSection.hidden = !showComp;
-    }
   }
 
   /* ========================================================================
@@ -464,7 +459,12 @@
       }
     }
 
-    renderTimelineInto("atc-activity-timeline", 5);
+    renderTimelineInto("atc-activity-timeline", AppState.showFullActivityLog ? 20 : 5);
+    const logToggleBtn = document.getElementById("atc-log-toggle-btn");
+    if (logToggleBtn) {
+      logToggleBtn.textContent = AppState.showFullActivityLog ? "Show Less" : "Show More";
+      logToggleBtn.classList.toggle("hidden", AppState.activityLog.length <= 5);
+    }
   }
 
   /* ========================================================================
@@ -968,78 +968,104 @@
   }
 
   /* ========================================================================
-     What-If Simulator Section
+     Integrated Simulation Controls & What-If Scenario Preview (ATC Only)
      ======================================================================== */
 
-  function renderDatasetSelector() {
-    const { Aircraft, Scheduler, Alerts, Simulator } = getModules();
-    const container = document.getElementById("dataset-selector-list");
-    if (!container) return;
+  function renderWhatIfPreview() {
+    const { Aircraft, Scheduler } = getModules();
+    const selectEl = document.getElementById("whatif-scenario-select");
+    const statsGrid = document.getElementById("whatif-stats-grid");
+    const previewBody = document.getElementById("whatif-preview-body");
+    if (!selectEl || !statsGrid || !previewBody) return;
 
     const datasets = Aircraft.getDatasets();
     const activeMeta = Aircraft.getActiveDatasetMeta();
+    const targetId = AppState.previewScenarioId || activeMeta.id;
 
-    document.getElementById("sidebar-dataset-name").textContent = activeMeta.name;
-    container.innerHTML = "";
-
+    selectEl.innerHTML = "";
     datasets.forEach(function (ds) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "dataset-option" + (ds.id === activeMeta.id ? " active" : "");
+      const opt = document.createElement("option");
+      opt.value = ds.id;
+      opt.textContent = ds.name + " (" + ds.count + " aircraft)" + (ds.id === activeMeta.id ? " — Active" : "");
+      if (ds.id === targetId) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
 
-      const textWrap = document.createElement("div");
-      const title = document.createElement("span");
-      title.className = "dataset-option-title";
-      title.textContent = ds.name;
-      const desc = document.createElement("span");
-      desc.className = "dataset-option-desc";
-      desc.textContent = ds.description;
-      textWrap.appendChild(title);
-      textWrap.appendChild(desc);
+    const preview = Aircraft.getDatasetPreview(targetId);
+    if (!preview) return;
 
-      const countBadge = document.createElement("span");
-      countBadge.className = "role-badge badge-sky";
-      countBadge.textContent = ds.count + " AC";
+    const previewSchedule = Scheduler.generateRecommendedQueue(preview.aircraft, {
+      status: "AVAILABLE",
+      isOccupied: false
+    });
+    const pq = previewSchedule.queue;
+    const criticalCount = pq.filter(function (a) { return a.urgency.level === "critical"; }).length;
+    const warningCount = pq.filter(function (a) { return a.urgency.level === "warning"; }).length;
+    const avgAddWait = pq.length
+      ? Math.round(pq.reduce(function (s, a) { return s + a.estimatedAdditionalWaitMinutes; }, 0) / pq.length)
+      : 0;
 
-      btn.appendChild(textWrap);
-      btn.appendChild(countBadge);
+    statsGrid.innerHTML = "";
+    [
+      { label: "Total Flights", value: String(pq.length) },
+      { label: "Avg. Est. Wait", value: avgAddWait + " min" },
+      { label: "Critical / Warn", value: criticalCount + " / " + warningCount },
+      { label: "Sim. Utilization", value: previewSchedule.feasibility.simulatedUtilizationPct + "%" }
+    ].forEach(function (s) {
+      const chip = document.createElement("div");
+      chip.className = "sim-stat-chip";
+      const dt = document.createElement("dt");
+      dt.textContent = s.label;
+      const dd = document.createElement("dd");
+      dd.textContent = s.value;
+      chip.appendChild(dt);
+      chip.appendChild(dd);
+      statsGrid.appendChild(chip);
+    });
 
-      btn.addEventListener("click", function () {
-        if (Aircraft.setDataset(ds.id)) {
-          Simulator.reset();
-          Alerts.resetAll();
-          AppState.previousRanks = {};
-          const freshRes = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
-            status: Aircraft.getRunwayStatus(),
-            isOccupied: false
-          });
-          Alerts.seedFromSchedule(freshRes.alerts);
-          recordActivity("safe", "Loaded scenario: " + ds.name + " (" + ds.count + " aircraft).");
-          Alerts.showToast("Scenario Loaded", ds.name + " (" + ds.count + " aircraft).", "safe");
-          refreshDashboard(true);
-        }
-      });
+    previewBody.innerHTML = "";
+    pq.slice(0, 5).forEach(function (ac) {
+      const tr = document.createElement("tr");
+      const tdSlot = document.createElement("td");
+      tdSlot.className = "flight-id";
+      tdSlot.textContent = "#" + ac.recommendedRank;
 
-      container.appendChild(btn);
+      const tdFlight = document.createElement("td");
+      tdFlight.className = "flight-id";
+      tdFlight.textContent = ac.id;
+
+      const tdOp = document.createElement("td");
+      tdOp.textContent = ac.operation + " · " + ac.size;
+
+      const tdWait = document.createElement("td");
+      tdWait.textContent = "+" + ac.estimatedAdditionalWaitMinutes + " min";
+
+      const tdUrg = document.createElement("td");
+      tdUrg.appendChild(createUrgencyBadge(ac.urgency));
+
+      tr.appendChild(tdSlot);
+      tr.appendChild(tdFlight);
+      tr.appendChild(tdOp);
+      tr.appendChild(tdWait);
+      tr.appendChild(tdUrg);
+      previewBody.appendChild(tr);
     });
   }
 
-  function renderSimulatorSection(roleData, rawScheduleResult) {
-    const { Simulator, Aircraft, Permissions } = getModules();
+  function renderIntegratedSimulationPanel(rawScheduleResult) {
+    const { Simulator, Aircraft } = getModules();
     const simStatus = Simulator.getStatus();
     const speed = Simulator.getSpeed();
     const runwayOccupied = Aircraft.getRunwayStatus() === "OCCUPIED";
-    const formattedClock = Simulator.getFormattedClock();
+    const activeMeta = Aircraft.getActiveDatasetMeta();
+
+    const activeScenarioLbl = document.getElementById("sim-active-scenario-label");
+    if (activeScenarioLbl) {
+      activeScenarioLbl.textContent = "Active scenario: " + activeMeta.name;
+    }
 
     const clockEl = document.getElementById("sim-clock-display");
-    const topClockEl = document.getElementById("topbar-sim-clock");
-    if (clockEl) clockEl.textContent = formattedClock;
-    if (topClockEl) topClockEl.textContent = formattedClock;
-
-    const sidebarSim = document.getElementById("sidebar-sim-state");
-    if (sidebarSim) {
-      sidebarSim.textContent = "Simulator: " + simStatus.charAt(0).toUpperCase() + simStatus.slice(1) + " (" + speed + "x)";
-    }
+    if (clockEl) clockEl.textContent = Simulator.getFormattedClock();
 
     const badge = document.getElementById("sim-status-badge");
     const startBtn = document.getElementById("sim-start-btn");
@@ -1078,7 +1104,6 @@
       runwayBtn.textContent = runwayOccupied ? "Set Runway Available" : "Set Runway Occupied";
     }
 
-    // Scenario Mini Stats (using role-safe counts)
     const statsEl = document.getElementById("sim-scenario-stats");
     if (statsEl) {
       const activeCount = rawScheduleResult.queue.length;
@@ -1101,116 +1126,7 @@
       });
     }
 
-    // FCFS vs SmartRunway Comparison — ONLY populated if role has view:fcfs_comparison
-    if (Permissions.hasPermission("view:fcfs_comparison", roleData.roleId) && roleData.comparison) {
-      const comparison = roleData.comparison;
-      const tbody = document.getElementById("sim-comparison-body");
-      if (tbody) {
-        tbody.innerHTML = "";
-        [
-          {
-            label: "Average Est. Additional Wait",
-            fcfs: comparison.fcfs.avgEstAddWaitMinutes + " min",
-            smart: comparison.smartRunway.avgEstAddWaitMinutes + " min"
-          },
-          {
-            label: "Average Projected Total Wait",
-            fcfs: comparison.fcfs.avgProjectedTotalWaitMinutes + " min",
-            smart: comparison.smartRunway.avgProjectedTotalWaitMinutes + " min"
-          },
-          {
-            label: "Maximum Projected Total Wait",
-            fcfs: comparison.fcfs.maxProjectedTotalWaitMinutes + " min",
-            smart: comparison.smartRunway.maxProjectedTotalWaitMinutes + " min"
-          },
-          {
-            label: "Cumulative Projected Delay",
-            fcfs: comparison.fcfs.cumulativeProjectedDelayMinutes + " min",
-            smart: comparison.smartRunway.cumulativeProjectedDelayMinutes + " min"
-          },
-          {
-            label: "Sim. Reserve Violations (Margin ≤ 0)",
-            fcfs: String(comparison.fcfs.thresholdViolations),
-            smart: String(comparison.smartRunway.thresholdViolations)
-          }
-        ].forEach(function (r) {
-          const tr = document.createElement("tr");
-          const tdL = document.createElement("td");
-          tdL.textContent = r.label;
-          const tdA = document.createElement("td");
-          tdA.className = "fuel-value";
-          tdA.textContent = r.fcfs;
-          const tdB = document.createElement("td");
-          tdB.className = "fuel-value";
-          tdB.textContent = r.smart;
-          tr.appendChild(tdL);
-          tr.appendChild(tdA);
-          tr.appendChild(tdB);
-          tbody.appendChild(tr);
-        });
-      }
-
-      const compExp = document.getElementById("sim-comparison-explanation");
-      if (compExp) {
-        compExp.textContent = comparison.explanation;
-      }
-
-      const chartEl = document.getElementById("sim-comparison-chart");
-      if (chartEl) {
-        chartEl.innerHTML = "";
-        [
-          {
-            label: "Avg. Projected Total Wait",
-            a: comparison.fcfs.avgProjectedTotalWaitMinutes,
-            b: comparison.smartRunway.avgProjectedTotalWaitMinutes,
-            unit: " min"
-          },
-          {
-            label: "Max Projected Total Wait",
-            a: comparison.fcfs.maxProjectedTotalWaitMinutes,
-            b: comparison.smartRunway.maxProjectedTotalWaitMinutes,
-            unit: " min"
-          },
-          {
-            label: "Simulated Reserve Violations",
-            a: comparison.fcfs.thresholdViolations,
-            b: comparison.smartRunway.thresholdViolations,
-            unit: " flights"
-          }
-        ].forEach(function (m) {
-          const maxVal = Math.max(1, m.a, m.b);
-          const grp = document.createElement("div");
-          grp.className = "metric-bar-group";
-
-          const lbl = document.createElement("div");
-          lbl.className = "metric-bar-label";
-          lbl.innerHTML = "<span></span><strong></strong>";
-          lbl.querySelector("span").textContent = m.label;
-          lbl.querySelector("strong").textContent = m.a + m.unit + " vs " + m.b + m.unit;
-
-          const trackA = document.createElement("div");
-          trackA.className = "metric-bar-track";
-          const fillA = document.createElement("div");
-          fillA.className = "metric-bar-fill fill-amber";
-          fillA.style.width = Math.round((m.a / maxVal) * 100) + "%";
-          trackA.appendChild(fillA);
-
-          const trackB = document.createElement("div");
-          trackB.className = "metric-bar-track";
-          const fillB = document.createElement("div");
-          fillB.className = "metric-bar-fill fill-green";
-          fillB.style.width = Math.round((m.b / maxVal) * 100) + "%";
-          trackB.appendChild(fillB);
-
-          grp.appendChild(lbl);
-          grp.appendChild(trackA);
-          grp.appendChild(trackB);
-          chartEl.appendChild(grp);
-        });
-      }
-    }
-
-    renderTimelineInto("sim-event-log", 12);
+    renderWhatIfPreview();
   }
 
   /* ========================================================================
@@ -1226,7 +1142,7 @@
   }
 
   function renderRoleDashboard(roleId, animateStats) {
-    const { Aircraft, Scheduler, Alerts, Permissions } = getModules();
+    const { Aircraft, Scheduler, Alerts, Permissions, Simulator } = getModules();
 
     clearAllDynamicDomForIsolation(roleId);
     if (!roleId) return;
@@ -1235,6 +1151,7 @@
     const completedList = Aircraft.getCompletedAircraftList();
     const runwayStatus = Aircraft.getRunwayStatus();
     const activeSlot = Aircraft.getActiveRunwaySlot();
+    const datasetMeta = Aircraft.getActiveDatasetMeta();
     const runwayState = {
       status: runwayStatus,
       isOccupied: runwayStatus === "OCCUPIED",
@@ -1251,15 +1168,13 @@
       scheduleResult: scheduleResult,
       completedAircraft: completedList,
       alerts: Alerts.getAlerts("all"),
-      datasetMeta: Aircraft.getActiveDatasetMeta(),
+      datasetMeta: datasetMeta,
       comparison: comparison
     };
 
-    // Strict role-aware data projection BEFORE rendering
     const roleData = Permissions.filterDataForRole(rawBundle, roleId);
     if (!roleData) return;
 
-    // Detect rank changes for smooth queue reorder animation
     const reorderedMap = {};
     const nextRanks = {};
     scheduleResult.queue.forEach(function (ac) {
@@ -1274,6 +1189,20 @@
     document.getElementById("nav-completed-count").textContent = String(completedList.length);
     document.getElementById("topbar-runway-status").textContent = runwayStatus;
 
+    const formattedClock = Simulator.getFormattedClock();
+    const topClock = document.getElementById("topbar-sim-clock");
+    const atcClock = document.getElementById("atc-sim-clock");
+    if (topClock) topClock.textContent = formattedClock;
+    if (atcClock) atcClock.textContent = formattedClock;
+
+    const sidebarDs = document.getElementById("sidebar-dataset-name");
+    const sidebarSim = document.getElementById("sidebar-sim-state");
+    if (sidebarDs) sidebarDs.textContent = datasetMeta.name;
+    if (sidebarSim) {
+      const st = Simulator.getStatus();
+      sidebarSim.textContent = "Simulator: " + st.charAt(0).toUpperCase() + st.slice(1) + " (" + Simulator.getSpeed() + "x)";
+    }
+
     const topDot = document.getElementById("topbar-runway-dot");
     if (topDot) {
       topDot.className = "status-dot " + (runwayStatus === "OCCUPIED" ? "status-dot-amber" : "status-dot-green");
@@ -1281,6 +1210,9 @@
 
     if (Permissions.hasPermission("view:atc_dashboard", roleId)) {
       renderAtcDashboard(roleData, reorderedMap);
+    }
+    if (Permissions.hasPermission("control:simulation", roleId)) {
+      renderIntegratedSimulationPanel(scheduleResult);
     }
     if (Permissions.hasPermission("view:manager_dashboard", roleId)) {
       renderManagerDashboard(roleData);
@@ -1302,10 +1234,6 @@
       Permissions.hasPermission("view:completed_emergency", roleId)
     ) {
       renderCompletedTable(roleData.completedFlights, roleId);
-    }
-    if (Permissions.hasPermission("view:simulator", roleId)) {
-      renderDatasetSelector();
-      renderSimulatorSection(roleData, scheduleResult);
     }
 
     if (animateStats) {
@@ -1698,6 +1626,7 @@
         Aircraft.resetActiveDataset();
         Alerts.resetAll();
         AppState.previousRanks = {};
+        AppState.previewScenarioId = null;
         const resetRes = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
           status: Aircraft.getRunwayStatus(),
           isOccupied: false
@@ -1706,6 +1635,55 @@
         recordActivity("warning", "Simulation clock zeroed, completed flights cleared, and baseline restored.");
         refreshDashboard(true);
         Alerts.showToast("Simulation Reset", "Clock zeroed and baseline scenario restored.", "warning");
+      });
+    }
+
+    // What-If Scenario Preview Controls
+    const whatIfSelect = document.getElementById("whatif-scenario-select");
+    if (whatIfSelect) {
+      whatIfSelect.addEventListener("change", function () {
+        AppState.previewScenarioId = whatIfSelect.value;
+        renderWhatIfPreview();
+      });
+    }
+
+    const whatIfResetBtn = document.getElementById("whatif-reset-btn");
+    if (whatIfResetBtn) {
+      whatIfResetBtn.addEventListener("click", function () {
+        AppState.previewScenarioId = Aircraft.getActiveDatasetMeta().id;
+        renderWhatIfPreview();
+        Alerts.showToast("Preview Reset", "What-if preview aligned with active operational scenario.", "safe");
+      });
+    }
+
+    const whatIfApplyBtn = document.getElementById("whatif-apply-btn");
+    if (whatIfApplyBtn) {
+      whatIfApplyBtn.addEventListener("click", function () {
+        const targetId = AppState.previewScenarioId || (whatIfSelect ? whatIfSelect.value : null);
+        if (!targetId) return;
+        if (Aircraft.setDataset(targetId)) {
+          Simulator.reset();
+          Alerts.resetAll();
+          AppState.previousRanks = {};
+          const meta = Aircraft.getActiveDatasetMeta();
+          const freshRes = Scheduler.generateRecommendedQueue(Aircraft.getActiveAircraftList(), {
+            status: Aircraft.getRunwayStatus(),
+            isOccupied: false
+          });
+          Alerts.seedFromSchedule(freshRes.alerts);
+          recordActivity("safe", "Applied what-if scenario to live ops: " + meta.name + ".");
+          Alerts.showToast("Scenario Applied", "Live operations switched to " + meta.name + ".", "safe");
+          refreshDashboard(true);
+        }
+      });
+    }
+
+    // Activity Log Show More / Show Less
+    const logToggleBtn = document.getElementById("atc-log-toggle-btn");
+    if (logToggleBtn) {
+      logToggleBtn.addEventListener("click", function () {
+        AppState.showFullActivityLog = !AppState.showFullActivityLog;
+        refreshDashboard();
       });
     }
   }
